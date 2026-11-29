@@ -64,10 +64,11 @@ su_gh_ready() {
 su_prs() {
   local repo="$1" since="$2" login="$3" name="$4" filter=() day
   su_gh_ready || return 1
-  local rc=0
+  local out
   [[ -n "$login" ]] && filter=(--author "$login")
   day="$(date -u -d "@$since" +%Y-%m-%d)"
-  {
+  # Each query is checked on its own: in `{ A; B; }` only B's status survives.
+  out="$(
     ( cd "$repo" && "$SU_GH" pr list --state open --limit 100 "${filter[@]}" \
         --json number,title,author,isDraft,reviewDecision,statusCheckRollup \
         --jq '.[] | ([.statusCheckRollup[]? | select((.conclusion // .state) == "FAILURE" or (.conclusion // .state) == "ERROR")] | length > 0) as $failing
@@ -75,11 +76,12 @@ su_prs() {
               | [ (if $failing or $changes then "blocked" elif .isDraft then "in-progress" else "awaiting-review" end),
                   .author.login, "#\(.number)",
                   (.title + (if $changes then " (changes requested)" elif $failing then " (failing checks)" else "" end)) ]
-              | join("|")' )
+              | join("|")' ) || exit 2
     ( cd "$repo" && "$SU_GH" pr list --state merged --limit 100 "${filter[@]}" --search "merged:>=$day" \
-        --json number,title,author --jq '.[] | ["done", .author.login, "#\(.number)", (.title + " (merged)")] | join("|")' )
-  } | awk -F'|' -v r="$name" 'BEGIN{OFS="|"} { $3 = r $3; print }' || rc=2
-  return "$rc"
+        --json number,title,author --jq '.[] | ["done", .author.login, "#\(.number)", (.title + " (merged)")] | join("|")' ) || exit 2
+  )" || return 2
+  [[ -n "$out" ]] && awk -F'|' -v r="$name" 'BEGIN{OFS="|"} { $3 = r $3; print }' <<<"$out"
+  return 0
 }
 
 # Roadmap items explicitly marked blocked (`- **Status:** blocked`).

@@ -113,6 +113,13 @@ t_watermark_held_on_query_failure() {
   has 'unavailable:gh-query' env SU_GH="$bin/gh" bash -c "cd '$REPO' && bash '$OCTOPUS_DIR/cli/octopus.sh' standup" \
     && [[ -z "$(ls -A "$SU_STATE_DIR" 2>/dev/null)" ]]
 }
+t_open_query_failure() {
+  local bin; bin="$(mktemp -d)"; FIXTURES+=("$bin")
+  printf '#!/usr/bin/env bash\n[[ "$1" == auth ]] && exit 0\n[[ "$*" == *"--state open"* ]] && exit 1\necho "done|alice|#11|Merged (merged)"\n' >"$bin/gh"; chmod +x "$bin/gh"
+  rm -rf "$SU_STATE_DIR"
+  has 'unavailable:gh-query' env SU_GH="$bin/gh" bash -c "cd '$REPO' && bash '$OCTOPUS_DIR/cli/octopus.sh' standup" \
+    && [[ -z "$(ls -A "$SU_STATE_DIR" 2>/dev/null)" ]]
+}
 t_watermark_moves_without_gh() {
   rm -rf "$SU_STATE_DIR"
   SU_GH="$NO_GH/gh" standup "$REPO" >/dev/null
@@ -123,6 +130,7 @@ check "watermark: --since does not advance it"              t_since_does_not_adv
 check "watermark: second run starts where the first ended"  t_watermark_advances
 check "watermark: held when a PR query failed"              t_watermark_held_on_query_failure
 check "watermark: moves when gh is not set up (never stuck)" t_watermark_moves_without_gh
+check "a failed open-PR query alone is reported and holds the watermark" t_open_query_failure
 
 # --- errors -----------------------------------------------------------------
 t_bad_since()  { ! standup "$REPO" --since "not a window" 2>/dev/null; }
