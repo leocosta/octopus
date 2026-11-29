@@ -1,0 +1,33 @@
+---
+title: incident-response
+description: "Run an incident from triage to a blameless postmortem, on a record whose ids, UTC timeline and status are written by the tool."
+---
+
+`/octopus:incident-response` keeps the incident record while you work the
+problem, then turns it into a blameless postmortem whose action items reach
+the roadmap.
+
+## What it does
+
+Each phase is one call. `new` triages — a proposed severity, an incident
+commander, a comms owner, a first mitigation — and opens the record with
+`octopus incident`. `update` appends to the timeline. `postmortem` scaffolds
+the write-up with the facts already filled in. Timestamps and the timeline are
+written by the tool, never by the model.
+
+The phases, the severity scale and the close-the-loop rules live on the
+[incident-response skill page](/octopus/skills/incident-response/).
+
+## Usage & parameters
+
+```
+/octopus:incident-response new "<what is happening>"
+/octopus:incident-response update "<what changed>"
+/octopus:incident-response postmortem
+```
+
+The record lives in `docs/incidents/<date>-<slug>/` at the repo root. Add
+`--private` to keep it in your user config instead — for a security incident
+above all.
+
+[Source: `commands/incident-response.md`](https://github.com/leocosta/octopus/blob/main/commands/incident-response.md)

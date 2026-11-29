@@ -1,0 +1,35 @@
+---
+title: standup
+description: "Escreve o update do standup — feito, em andamento, aguardando review, travado — a partir do git, dos PRs e do roadmap, para você ou para o time todo."
+source_hash: "sha256:39984c92a88f980dc145a531413507356ba8747a13d6cfbf677045abec96c080"
+needs_retranslation: false
+---
+
+`/octopus:standup` escreve o update de ontem / hoje / bloqueios a partir do
+que as ferramentas já registram, para ninguém gastar o começo do standup
+reconstruindo isso.
+
+## O que ele faz
+
+Ele roda o `octopus standup` — um comando de shell comum, o mesmo em todos os
+assistentes — e narra a saída, uma linha por item, cada uma com sua
+referência (`api#212`, `web@3f9c2e1`, `web:feat/refunds`). Bloqueios vêm
+primeiro. Uma fonte que ele não consegue ler, como o estado dos PRs sem um
+`gh` autenticado, aparece como indisponível, e não como uma seção vazia.
+
+O porquê, as seções e as regras do watermark estão na
+[página da skill standup](/octopus/pt-br/skills/standup/).
+
+## Uso & parâmetros
+
+```
+/octopus:standup [--team] [--author <email|name>] [--login <gh-login>] [--since <window>] [--repo <path>]...
+```
+
+- padrão — você: seu email do git para commits, o usuário do `gh` para PRs.
+- `--team` — todo mundo no(s) repo(s).
+- `--author` / `--login` — outra pessoa; um email não é um login do GitHub, então PRs exigem `--login`.
+- `--since` — uma janela pontual, como `"3 days"`; não mexe no watermark.
+- `--repo` — repetível; o padrão é o repo atual.
+
+[Fonte: `commands/standup.md`](https://github.com/leocosta/octopus/blob/main/commands/standup.md)

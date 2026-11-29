@@ -1,0 +1,31 @@
+---
+title: status-page
+description: "Renderiza um projeto ou contexto do consigliere, ou o roadmap, como uma única página HTML autocontida que qualquer pessoa abre, regenerada no mesmo lugar."
+source_hash: "sha256:49dab6d5971a450c41cd4127e996b5171069db8ebc36e3bd0ca847e5a0e4af9c"
+needs_retranslation: false
+---
+
+`/octopus:status-page` transforma o estado que você acompanha numa página que
+dá para entregar a alguém que não roda um assistente.
+
+## O que ele faz
+
+Ele roda o `octopus status-page`, que grava um único arquivo HTML autocontido —
+bloqueios e ações primeiro, cada item com sua fonte — e imprime o que entrou
+ou saiu desde a renderização anterior. A skill resume essa mudança e te dá o
+caminho. Abrir a página não exige assistente, plugin nem login.
+
+O porquê, o write-guard e a regra do risco político estão na
+[página da skill status-page](/octopus/pt-br/skills/status-page/).
+
+## Uso & parâmetros
+
+```
+/octopus:status-page (--project <name> | --context <path> | --roadmap) [--include-political-risk]
+```
+
+- `--project` / `--context` — um nó do workspace do consigliere; a página é gravada ao lado do `state.md` dele.
+- `--roadmap` — o `docs/roadmap.md`, gravado em `.octopus/status/roadmap.html`.
+- `--include-political-risk` — inclui a seção de risco político (fica de fora por padrão).
+
+[Fonte: `commands/status-page.md`](https://github.com/leocosta/octopus/blob/main/commands/status-page.md)

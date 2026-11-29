@@ -1,0 +1,35 @@
+---
+title: incident-response
+description: "Conduz um incidente da triagem a um postmortem blameless, sobre um registro cujos ids, timeline em UTC e status são escritos pela ferramenta."
+source_hash: "sha256:286d85a0f096cdc7388b4ee6d34197605fca118ce9e8d7aa7ed8bc5485a46126"
+needs_retranslation: false
+---
+
+`/octopus:incident-response` mantém o registro do incidente enquanto você
+resolve o problema e depois o transforma num postmortem blameless cujos action
+items chegam ao roadmap.
+
+## O que ele faz
+
+Cada fase é uma chamada. `new` faz a triagem — uma severidade proposta, um
+incident commander, um responsável por comunicação, uma primeira mitigação — e
+abre o registro com o `octopus incident`. `update` acrescenta à timeline.
+`postmortem` gera o texto com os fatos já preenchidos. Timestamps e timeline
+são escritos pela ferramenta, nunca pelo modelo.
+
+As fases, a escala de severidade e as regras para fechar o ciclo estão na
+[página da skill incident-response](/octopus/pt-br/skills/incident-response/).
+
+## Uso & parâmetros
+
+```
+/octopus:incident-response new "<o que está acontecendo>"
+/octopus:incident-response update "<o que mudou>"
+/octopus:incident-response postmortem
+```
+
+O registro fica em `docs/incidents/<data>-<slug>/` na raiz do repo. Use
+`--private` para guardá-lo na sua config de usuário — acima de tudo, num
+incidente de segurança.
+
+[Fonte: `commands/incident-response.md`](https://github.com/leocosta/octopus/blob/main/commands/incident-response.md)

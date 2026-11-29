@@ -1,0 +1,32 @@
+---
+title: impact-report
+description: "A grounded impact report — commits, assistant co-authorship, PRs, reviews and session activity over a window, metadata only."
+---
+
+`/octopus:impact-report` answers "what is all this assistant usage shipping?"
+with what the tools recorded, and names what it could not see.
+
+## What it does
+
+It runs `octopus impact`, which counts commits, lines and per-assistant
+co-authorship from git, PRs and reviews from `gh`, and session activity from
+Claude Code and Codex transcripts — reading timestamps and directories only,
+never message text. It writes a markdown and an HTML report to
+`~/.config/octopus/impact/`; the skill summarizes them. A source it cannot
+read is listed as unavailable, never counted as zero.
+
+The sources, the privacy rule and what the report will not claim live on the
+[impact-report skill page](/octopus/skills/impact-report/).
+
+## Usage & parameters
+
+```
+/octopus:impact-report [--since week|month|quarter|<N>d] [--repo <path>]... [--author <email>] [--project <name>] [--no-sessions]
+```
+
+- `--since` — the window; default 30 days.
+- `--repo` — repeatable; default is the current repo.
+- `--author` — whose commits; default is your git email.
+- `--project` / `--no-sessions` — narrow or skip the transcript part.
+
+[Source: `commands/impact-report.md`](https://github.com/leocosta/octopus/blob/main/commands/impact-report.md)

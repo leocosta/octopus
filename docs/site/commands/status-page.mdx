@@ -1,0 +1,29 @@
+---
+title: status-page
+description: "Render a consigliere project or context, or the roadmap, as one self-contained HTML page that anyone can open, regenerated in place."
+---
+
+`/octopus:status-page` turns the state you track into a page you can hand to
+someone who does not run an assistant.
+
+## What it does
+
+It runs `octopus status-page`, which writes one self-contained HTML file —
+blockers and actions first, every item with its source — and prints what was
+added or removed since the previous render. The skill summarizes that change
+and gives you the path. Opening the page needs no assistant, plugin or login.
+
+The rationale, the write-guard and the political-risk rule live on the
+[status-page skill page](/octopus/skills/status-page/).
+
+## Usage & parameters
+
+```
+/octopus:status-page (--project <name> | --context <path> | --roadmap) [--include-political-risk]
+```
+
+- `--project` / `--context` — a node of the consigliere workspace; the page is written beside its `state.md`.
+- `--roadmap` — `docs/roadmap.md`, written to `.octopus/status/roadmap.html`.
+- `--include-political-risk` — add the Political risk section (left out by default).
+
+[Source: `commands/status-page.md`](https://github.com/leocosta/octopus/blob/main/commands/status-page.md)
