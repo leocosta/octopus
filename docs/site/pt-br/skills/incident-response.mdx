@@ -1,0 +1,62 @@
+---
+title: incident-response
+description: Conduza um incidente da detecção a um postmortem blameless — severidade, papéis, updates, resolução — sobre um registro cujos ids, timeline em UTC e status são escritos pela ferramenta, não pelo modelo. Os action items viram itens propostos no roadmap.
+sidebar:
+  order: 32
+source_hash: "sha256:5a23af55d24da3d40a08933d19e1f9be719fe5db684d8b396776d72f741c8c9e"
+needs_retranslation: false
+---
+
+Durante um incidente ninguém quer anotar nada, e depois ninguém lembra a
+ordem em que as coisas aconteceram. O `incident-response` mantém o registro
+enquanto você resolve o problema e depois o transforma num postmortem
+blameless cujos action items não se perdem.
+
+## Um comando por fase
+
+```
+/octopus:incident-response new "checkout devolvendo 500 desde o deploy"
+/octopus:incident-response update "rollback da v2.3, taxa de erro caindo"
+/octopus:incident-response postmortem
+```
+
+Por baixo há um comando de shell comum, `octopus incident`, então o registro
+é o mesmo no Claude Code, Codex, Copilot, Gemini ou OpenCode.
+
+## A ferramenta é dona dos fatos
+
+O id do incidente, cada timestamp (UTC), a severidade e as mudanças de status
+são escritos pelo `octopus incident`, nunca digitados pelo modelo. A timeline
+é **append-only**: um update acrescenta uma linha, nunca edita uma anterior.
+Cada incidente vive em `docs/incidents/<data>-<slug>/`:
+
+- `meta.yml` — severidade, status, incident commander, responsável por comms, abertura, resolução
+- `timeline.md` — o que aconteceu, em ordem
+- `postmortem.md` — gerado com os fatos já preenchidos
+
+## As fases
+
+1. **Triagem.** Uma severidade de SEV1 a SEV4 (proposta, você confirma), um
+   incident commander, um responsável por comunicação e uma primeira
+   mitigação antes de alguém começar a caçar a causa raiz.
+2. **Durante.** Cada mudança relevante é um update; o status passa por
+   mitigated, monitoring, resolved. Os updates para stakeholders são
+   redigidos a partir da timeline, não da memória.
+3. **Postmortem.** Blameless: o que o sistema e o processo permitiram, não
+   quem errou. Resumo, impacto, causa raiz, o que foi bem e o que foi mal,
+   onde vocês tiveram sorte — cada afirmação ligada a uma entrada da timeline.
+4. **Fechar o ciclo.** Os action items são redigidos como itens do roadmap e
+   só gravados quando você confirma. Causas que um engenheiro do futuro não
+   adivinharia vão para o `knowledge/`. A correção em si passa pelo
+   [debug](/octopus/skills/debug/), com teste de regressão.
+
+## Incidentes de segurança ficam fora do repo
+
+`--private` guarda o registro na sua config de usuário em vez do
+repositório, para tudo o que não deve ser commitado — acima de tudo, um
+incidente de segurança.
+
+## Onde ele fica
+
+`incident-response` faz parte do bundle
+**[tech-lead](/octopus/bundles/tech-lead/)**.

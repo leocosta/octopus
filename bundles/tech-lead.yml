@@ -10,6 +10,7 @@ skills:
   - continuous-learning       # RM-093 — team mode: recurring review feedback → rule candidates
   - audit-fleet               # RM-094 — cross-repo adoption + drift audit (control-plane)
   - fleet-bootstrap           # RM-095 — converge the fleet onto a layered standard (control-plane)
+  - incident-response         # RM-196 — triage → updates → blameless postmortem on an append-only record
   - standup                   # RM-197 — done / in progress / blocked digest from git, PRs and the roadmap
 roles:
   - mentor                    # RM-089 — teaches the why

@@ -38,3 +38,4 @@ hooks|Agent hooks: list, disable, enable · git hooks: status, install, uninstal
 git-signals|Churn and co-change clusters from git history, with a verdict on whether a diff enlarges one.
 standup|Standup digest — done, in progress, awaiting review, blocked — from git, PRs and the roadmap
 status-page|Render a consigliere state.md or the roadmap into one self-contained, shareable HTML page
+incident|Incident record — open, update, close, postmortem — with an append-only UTC timeline
