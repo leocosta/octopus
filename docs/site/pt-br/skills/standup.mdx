@@ -1,0 +1,58 @@
+---
+title: standup
+description: Um digest de standup — feito, em andamento, aguardando review, travado — desde o seu último standup, para você ou para o time todo, em um ou mais repos. Montado a partir do git, dos PRs e do roadmap, então funciona em qualquer coding assistant.
+sidebar:
+  order: 30
+source_hash: "sha256:65835930ea1c3186d59105f897828f138ad572fbb3f7645265d4581299ba2dbb"
+needs_retranslation: false
+---
+
+`standup` responde a pergunta que todo lead faz antes de um standup: *o que
+andou de verdade desde ontem, e o que está travado?* As ferramentas já sabem —
+commits, PRs mergeados, PRs esperando review ou vermelhos no CI, itens do
+roadmap marcados como travados. O `standup` junta tudo isso numa passada e
+escreve o update de ontem / hoje / bloqueios para você.
+
+## Um comando
+
+```
+/octopus:standup                 # você, desde o seu último standup
+/octopus:standup --team          # todo mundo
+/octopus:standup --since "3 days" --repo ../api --repo ../web
+```
+
+O trabalho acontece num comando de shell comum, `octopus standup`, então o
+mesmo digest está disponível no Claude Code, Codex, Copilot, Gemini ou
+OpenCode. A skill só narra.
+
+## De onde vem cada item
+
+| Seção | Evidência |
+|---|---|
+| **Feito** | commits na janela; PRs mergeados nela |
+| **Em andamento** | PRs em draft; branches locais com commits não mergeados |
+| **Aguardando review** | PRs abertos sem estado de bloqueio |
+| **Travado** | PRs com mudanças pedidas ou checks falhando; itens do roadmap com `Status: blocked` |
+
+Cada linha do update carrega sua referência — `api#212`, `web@3f9c2e1`,
+`octopus:RM-042` — para você abrir aquilo de que se está falando.
+
+## Ele avisa quando não consegue ver
+
+Sem um `gh` autenticado, o estado dos PRs aparece como **indisponível**, e não
+como "nada em review". Um email do git não é um login do GitHub, então pedir o
+update de outra pessoa com `--author` só inclui os PRs dela se você também
+passar `--login`. Ausência de evidência nunca vira zero.
+
+## Desde o último standup
+
+Por padrão, cada execução começa onde a anterior parou, usando um watermark
+guardado na sua config de usuário (nunca no repo). `--since` sobrepõe a janela
+numa execução sem mexer nele — útil numa segunda-feira. Para receber um toda
+manhã, hospede em `/schedule` ou `/loop`.
+
+## Onde ele fica
+
+`standup` faz parte do bundle **[tech-lead](/octopus/bundles/tech-lead/)**.
+Ele tem a mesma forma — core determinístico, narração no tier mais barato —
+do [knowledge-briefing](/octopus/skills/knowledge-briefing/).
