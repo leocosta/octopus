@@ -48,9 +48,11 @@ every assistant it delivers to.
   git author and requires `--login` for PRs (an email is not a login) —
   otherwise `unavailable:gh-login`; `--team` = everyone.
 - **Watermark:** per repo+actor under `~/.config/octopus/standup-state`; the
-  default run advances it only when PR state was readable (`ok`), so PRs a
-  run could not see stay in the next window; `--since` never moves it. First
-  run: last 24 hours.
+  default run advances it, except after a failed PR query
+  (`unavailable:gh-query`), so those PRs stay in the next window. A PR source
+  that is not set up (`unavailable:gh`, `unavailable:gh-login`) does not hold
+  it, or the window would never move. `--since` never moves it. First run:
+  last 24 hours.
 
 ## Testing Strategy
 

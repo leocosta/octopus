@@ -74,8 +74,9 @@ model** (Claude: `--model haiku`; other assistants: their cheapest tier).
 One run per invocation. Repetition is hosted by `/schedule` or `/loop`, never
 by the skill. The per-repo, per-actor watermark (user-scoped, under
 `~/.config/octopus/standup-state`) makes each default run start where the last
-one ended. A run whose PR state was unavailable does not move it, so those PRs
-stay in the next run's window.
+one ended. A run whose PR query failed does not move it, so those PRs stay in
+the next run's window; a PR source that is not set up (no gh, no `--login`)
+does not hold it, so the window never gets stuck.
 
 ## Related
 

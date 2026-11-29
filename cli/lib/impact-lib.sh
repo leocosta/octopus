@@ -74,7 +74,7 @@ im_gh() {
   im_gh_ready || { echo "status|gh|$name|unavailable:gh"; return 0; }
   while IFS='|' read -r key state search who; do
     flags=(); [[ -n "$who" ]] && flags=(--author "$who")
-    if n="$(cd "$repo" && im_count "$state" "${search//SINCE/$since}" "${flags[@]}")" && [[ "$n" =~ ^[0-9]+$ ]]; then
+    if n="$(cd "$repo" && im_count "$state" "${search//SINCE/$since}" "${flags[@]}" </dev/null)" && [[ "$n" =~ ^[0-9]+$ ]]; then
       echo "metric|gh|$name|$key|$n"
     else
       failed+=("$key")

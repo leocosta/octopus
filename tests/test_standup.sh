@@ -106,15 +106,23 @@ t_watermark_advances() {
   SU_GH="$GH_BIN/gh" standup "$REPO" >/dev/null
   ! has_re '^done\|[^|]*\|[^|]*@' env SU_GH="$GH_BIN/gh" bash -c "cd '$REPO' && bash '$OCTOPUS_DIR/cli/octopus.sh' standup"
 }
-t_watermark_held_without_gh() {
+t_watermark_held_on_query_failure() {
+  local bin; bin="$(mktemp -d)"; FIXTURES+=("$bin")
+  printf '#!/usr/bin/env bash\n[[ "$1" == auth ]] && exit 0\nexit 1\n' >"$bin/gh"; chmod +x "$bin/gh"
+  rm -rf "$SU_STATE_DIR"
+  has 'unavailable:gh-query' env SU_GH="$bin/gh" bash -c "cd '$REPO' && bash '$OCTOPUS_DIR/cli/octopus.sh' standup" \
+    && [[ -z "$(ls -A "$SU_STATE_DIR" 2>/dev/null)" ]]
+}
+t_watermark_moves_without_gh() {
   rm -rf "$SU_STATE_DIR"
   SU_GH="$NO_GH/gh" standup "$REPO" >/dev/null
-  [[ -z "$(ls -A "$SU_STATE_DIR" 2>/dev/null)" ]]
+  [[ -n "$(ls -A "$SU_STATE_DIR" 2>/dev/null)" ]]
 }
 check "watermark: user-scoped, never written into the repo" t_watermark_user_scoped
 check "watermark: --since does not advance it"              t_since_does_not_advance
 check "watermark: second run starts where the first ended"  t_watermark_advances
-check "watermark: held when PRs could not be read"           t_watermark_held_without_gh
+check "watermark: held when a PR query failed"              t_watermark_held_on_query_failure
+check "watermark: moves when gh is not set up (never stuck)" t_watermark_moves_without_gh
 
 # --- errors -----------------------------------------------------------------
 t_bad_since()  { ! standup "$REPO" --since "not a window" 2>/dev/null; }

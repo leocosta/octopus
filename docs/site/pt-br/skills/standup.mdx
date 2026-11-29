@@ -3,7 +3,7 @@ title: standup
 description: Um digest de standup — feito, em andamento, aguardando review, travado — desde o seu último standup, para você ou para o time todo, em um ou mais repos. Montado a partir do git, dos PRs e do roadmap, então funciona em qualquer coding assistant.
 sidebar:
   order: 30
-source_hash: "sha256:3c636333f6ac0abb115c51ed2a22f0423b09673338ebea1d764d511e47a35005"
+source_hash: "sha256:e31e66adc10948fe77001f534c8ca7ed9ea9df80371b0e4e25e117587e85ed64"
 needs_retranslation: false
 ---
 
@@ -48,9 +48,9 @@ passar `--login`. Ausência de evidência nunca vira zero.
 
 Por padrão, cada execução começa onde a anterior parou, usando um watermark
 guardado na sua config de usuário (nunca no repo). `--since` sobrepõe a janela
-numa execução sem mexer nele — útil numa segunda-feira. Uma execução que não
-conseguiu ler o estado dos PRs deixa o watermark onde estava, então esses PRs
-não são pulados. Para receber um toda
+numa execução sem mexer nele — útil numa segunda-feira. Uma execução em que a
+consulta de PRs falhou deixa o watermark onde estava, então esses PRs não são
+pulados. Para receber um toda
 manhã, hospede em `/schedule` ou `/loop`.
 
 ## Onde ele fica

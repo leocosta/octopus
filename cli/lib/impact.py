@@ -174,21 +174,46 @@ def total(metrics, source, key):
     return sum(v for (s, sc, k), v in metrics.items() if s == source and k == key and sc != "*")
 
 
+GH_KEYS = ("prs_opened", "prs_merged", "reviews")
+
+
+def gh_missing(statuses):
+    """{gh key: repos where it could not be read} — from unavailable:gh and gh-query:<keys>."""
+    missing = {k: set() for k in GH_KEYS}
+    for source, scope, state in statuses:
+        if source != "gh" or state == "ok":
+            continue
+        keys = state.split("gh-query:", 1)[1].split(",") if "gh-query:" in state else GH_KEYS
+        for k in keys:
+            missing.setdefault(k, set()).add(scope)
+    return missing
+
+
+def tile(metrics, key, missing):
+    """A summed gh tile that never turns 'unreadable' into 0: — when nothing was read, ≥N when partial."""
+    if not missing.get(key):
+        return total(metrics, "gh", key)
+    if not any(s == "gh" and k == key for (s, _sc, k) in metrics):
+        return "—"
+    return f"≥{total(metrics, 'gh', key)}"
+
+
 def build(metrics, statuses):
     repos = sorted({sc for (s, sc, _k) in metrics if s == "git"})
     assistants = sorted({k.split(":", 1)[1] for (s, _sc, k) in metrics if s == "git" and k.startswith("assisted:")})
     sess_sources = sorted({s for (s, _sc, _k) in metrics if s not in ("git", "gh")})
     unavailable = [(s, sc, st) for s, sc, st in statuses if st != "ok"]
 
+    missing = gh_missing(statuses)
     commits = total(metrics, "git", "commits")
     assisted = sum(total(metrics, "git", f"assisted:{a}") for a in assistants)
     kpis = [
         ("commits", commits),
         ("assistant-co-authored commits", assisted),
         ("lines touched", total(metrics, "git", "lines_added") + total(metrics, "git", "lines_deleted")),
-        ("PRs opened", total(metrics, "gh", "prs_opened")),
-        ("PRs merged", total(metrics, "gh", "prs_merged")),
-        ("reviews given", total(metrics, "gh", "reviews")),
+        ("PRs opened", tile(metrics, "prs_opened", missing)),
+        ("PRs merged", tile(metrics, "prs_merged", missing)),
+        ("reviews given", tile(metrics, "reviews", missing)),
     ]
     for s in sess_sources:
         kpis.append((f"{s} sessions", metrics.get((s, "*", "sessions"), 0)))

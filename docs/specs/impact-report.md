@@ -43,7 +43,9 @@ work done with any assistant.
   table (a commit counts once per assistant).
 - **gh:** `pr list --author @me` created/merged in the window; reviews via
   `reviewed-by:@me -author:@me`. Each query stands alone: a failed one is
-  left out and reported `unavailable:gh-query:<metric>`, never as 0.
+  left out and reported `unavailable:gh-query:<metric>`, never as 0. The
+  Summary tiles follow the same rule: `—` when no repo could read a metric,
+  `≥N` when only some could.
 - **Session scan** runs in the background alongside the repo walks; if the
   adapter exits non-zero the report carries `status|sessions|*|unavailable:adapter-error`.
   A store directory that does not exist means the assistant is not used on

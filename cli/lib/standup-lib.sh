@@ -58,11 +58,13 @@ su_gh_ready() {
   [[ "$SU_GH_READY" == yes ]]
 }
 
-# Open PRs (classified) + PRs merged in the window, via gh. Returns 1 when gh is unusable.
+# Open PRs (classified) + PRs merged in the window, via gh.
+# Returns 1 when gh is not usable (not installed / not authenticated), 2 when a query failed.
 #   $1 repo, $2 since-epoch, $3 gh login ("" = everyone, "@me" = the gh user), $4 repo name
 su_prs() {
   local repo="$1" since="$2" login="$3" name="$4" filter=() day
   su_gh_ready || return 1
+  local rc=0
   [[ -n "$login" ]] && filter=(--author "$login")
   day="$(date -u -d "@$since" +%Y-%m-%d)"
   {
@@ -76,7 +78,8 @@ su_prs() {
               | join("|")' )
     ( cd "$repo" && "$SU_GH" pr list --state merged --limit 100 "${filter[@]}" --search "merged:>=$day" \
         --json number,title,author --jq '.[] | ["done", .author.login, "#\(.number)", (.title + " (merged)")] | join("|")' )
-  } | awk -F'|' -v r="$name" 'BEGIN{OFS="|"} { $3 = r $3; print }'
+  } | awk -F'|' -v r="$name" 'BEGIN{OFS="|"} { $3 = r $3; print }' || rc=2
+  return "$rc"
 }
 
 # Roadmap items explicitly marked blocked (`- **Status:** blocked`).
@@ -106,14 +109,21 @@ su_repo() {
   su_branches "$repo" "$since" "$author" "$name"
   if [[ "$login" == "-" ]]; then
     prs="unavailable:gh-login (pass --login to include PRs)"
-  elif ! su_prs "$repo" "$since" "$login" "$name"; then
-    prs="unavailable:gh"
+  else
+    local rc=0
+    su_prs "$repo" "$since" "$login" "$name" || rc=$?   # under set -e: capture, don't abort
+    case $rc in
+      1) prs="unavailable:gh" ;;
+      2) prs="unavailable:gh-query" ;;
+    esac
   fi
   echo "status|-|$name|$prs"
   su_roadmap_blocked "$repo" "$name"
-  # Only a default (watermark-driven) run that saw every source advances the
-  # watermark: PRs that could not be read stay in the next run's window.
-  [[ -z "${SU_SINCE:-}" && "$prs" == ok ]] && su_watermark_set "$key" "$(date +%s)"
+  # The default (watermark-driven) run advances the watermark — except after a
+  # failed PR query, so those PRs stay in the next run's window. A PR source that
+  # is not configured at all (no gh, no --login) does not hold it: it would never
+  # catch up, and the window would be stuck on the first-run default.
+  [[ -z "${SU_SINCE:-}" && "$prs" != unavailable:gh-query ]] && su_watermark_set "$key" "$(date +%s)"
   return 0
 }
 
