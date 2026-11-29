@@ -37,7 +37,11 @@ its roadmap, knowledge base and `debug` protocol.
   `skills/incident-response/templates/postmortem.md`.
 - **Record:** `docs/incidents/<YYYY-MM-DD>-<slug>/` with `meta.yml` (free text
   double-quoted so it stays valid YAML), append-only `timeline.md`, and
-  `postmortem.md`. `--private` → `~/.config/octopus/incidents/<repo>/`.
+  `postmortem.md`, anchored at the repo top level so every subdirectory sees
+  the same records. `--private` → `~/.config/octopus/incidents/<repo>-<path
+  checksum>/`, so two repos with the same name never share a store. The root
+  must resolve inside the repo (or the private base); links on the path are
+  refused.
 - **Commands:** `new "<title>" --sev SEV1..4 [--ic] [--comms]`,
   `update "<note>" [--status open|mitigated|monitoring]`, `close ["<note>"]`,
   `postmortem`, `list [--all]`. Without `--id`, update/close act on the latest

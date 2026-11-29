@@ -46,7 +46,8 @@ pass `--login`. Absence of evidence is never shown as zero.
 
 By default each run starts where the previous one ended, using a watermark
 kept in your user config (never in the repo). `--since` overrides the window
-for one run without moving it — handy on a Monday. To get one every morning,
+for one run without moving it — handy on a Monday. A run that could not read
+PR state leaves the watermark where it was, so those PRs are not skipped. To get one every morning,
 host it on `/schedule` or `/loop`.
 
 ## Where it sits

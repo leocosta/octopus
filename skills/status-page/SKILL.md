@@ -53,7 +53,8 @@ only for a page that stays with the manager. Ask before adding it.
 
 State modes follow the consigliere-bootstrap **write-guard**: the page is
 written only inside `consigliere.workspace`, and `--out` outside it is
-refused. If the workspace is unset, point the user at
+refused. Roadmap mode's `--out` is deliberately unguarded: the roadmap is
+already public in the repo, so there is nothing to keep in. If the workspace is unset, point the user at
 `/octopus:consigliere-bootstrap`; if the node has no `state.md`, at
 `/octopus:digest-source`.
 

@@ -90,6 +90,22 @@ git -C "$BIN" add -A; git -C "$BIN" -c user.email=a@b.c -c user.name=A commit -q
 check "binary file under .claude/ is not counted as co-authorship" lacks_text "assisted:claude" "$(cd "$BIN" && IM_GH="$NO_GH/gh" bash "$OCTOPUS_DIR/cli/octopus.sh" impact --no-sessions --author a@b.c --out-dir "$OUT" 2>&1)"
 EMPTY="$(tmp)"; git -C "$EMPTY" init -q
 check "repo without commits: unavailable, not zero"     contains "status|git|$(basename "$EMPTY")|unavailable:no-commits" "$(cd "$EMPTY" && IM_GH="$NO_GH/gh" bash "$OCTOPUS_DIR/cli/octopus.sh" impact --no-sessions --author a@b.c --out-dir "$OUT" 2>&1)"
+# partial gh failure: the merged query fails, the others succeed
+PGH="$(tmp)"; cat >"$PGH/gh" <<'GH'
+#!/usr/bin/env bash
+[[ "$1" == auth ]] && exit 0
+[[ "$*" == *"--state merged"* ]] && exit 1
+echo 3
+GH
+chmod +x "$PGH/gh"
+PARTIAL="$(cd "$REPO" && IM_GH="$PGH/gh" bash "$OCTOPUS_DIR/cli/octopus.sh" impact --no-sessions --out-dir "$OUT" 2>&1)"
+check "gh partial failure: the failed metric is unavailable, not zero" contains "unavailable:gh-query:prs_merged" "$PARTIAL"
+check "gh partial failure: the failed metric is left out"              lacks_text "|prs_merged|" "$PARTIAL"
+check "gh partial failure: the other metrics are still reported"       contains "|prs_opened|3" "$PARTIAL"
+check "gh partial failure: status is not ok"                           lacks_text "status|gh|$(basename "$REPO")|ok" "$PARTIAL"
+BROKEN="$(tmp)"; printf 'import sys\nsys.exit(3)\n' >"$BROKEN/broken.py"
+CRASH="$(cd "$REPO" && IM_SESSIONS_PY="$BROKEN/broken.py" IM_GH="$NO_GH/gh" bash "$OCTOPUS_DIR/cli/octopus.sh" impact --out-dir "$OUT" 2>&1)"
+check "a crashed session adapter is reported, not silently dropped" contains "status|sessions|*|unavailable:adapter-error" "$CRASH"
 check "invalid --since is rejected"                     bash -c "! (cd '$REPO' && bash '$OCTOPUS_DIR/cli/octopus.sh' impact --since soon --out-dir '$OUT')"
 check "registered in commands.default"                  grep -q '^impact|' "$OCTOPUS_DIR/cli/lib/commands.default"
 

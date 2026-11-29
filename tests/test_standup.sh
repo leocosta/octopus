@@ -92,7 +92,7 @@ check "roadmap item marked blocked is 'blocked'" t_roadmap_blocked
 # --- watermark --------------------------------------------------------------
 t_watermark_user_scoped() {
   rm -rf "$SU_STATE_DIR"
-  SU_GH="$NO_GH/gh" standup "$REPO" >/dev/null
+  SU_GH="$GH_BIN/gh" standup "$REPO" >/dev/null
   [[ -n "$(ls -A "$SU_STATE_DIR" 2>/dev/null)" && ! -e "$REPO/.octopus" ]]
 }
 t_since_does_not_advance() {
@@ -103,12 +103,18 @@ t_since_does_not_advance() {
 t_watermark_advances() {
   rm -rf "$SU_STATE_DIR"
   sleep 1   # git --since is inclusive: keep the fixture commits strictly before the watermark
+  SU_GH="$GH_BIN/gh" standup "$REPO" >/dev/null
+  ! has_re '^done\|[^|]*\|[^|]*@' env SU_GH="$GH_BIN/gh" bash -c "cd '$REPO' && bash '$OCTOPUS_DIR/cli/octopus.sh' standup"
+}
+t_watermark_held_without_gh() {
+  rm -rf "$SU_STATE_DIR"
   SU_GH="$NO_GH/gh" standup "$REPO" >/dev/null
-  ! has_re '^done\|' env SU_GH="$NO_GH/gh" bash -c "cd '$REPO' && bash '$OCTOPUS_DIR/cli/octopus.sh' standup"
+  [[ -z "$(ls -A "$SU_STATE_DIR" 2>/dev/null)" ]]
 }
 check "watermark: user-scoped, never written into the repo" t_watermark_user_scoped
 check "watermark: --since does not advance it"              t_since_does_not_advance
 check "watermark: second run starts where the first ended"  t_watermark_advances
+check "watermark: held when PRs could not be read"           t_watermark_held_without_gh
 
 # --- errors -----------------------------------------------------------------
 t_bad_since()  { ! standup "$REPO" --since "not a window" 2>/dev/null; }

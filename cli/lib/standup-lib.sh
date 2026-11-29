@@ -92,7 +92,7 @@ su_roadmap_blocked() {
 # One repo: findings, then a status line.
 #   $1 repo, $2 git author ("" = team), $3 gh login ("" = team, "-" = unknown)
 su_repo() {
-  local repo="$1" author="$2" login="$3" name key since
+  local repo="$1" author="$2" login="$3" name key since prs=ok
   name="$(basename "$repo")"
   if ! git -C "$repo" rev-parse --git-dir &>/dev/null; then
     echo "status|-|$name|unavailable:not-a-repo"; return 0
@@ -105,15 +105,15 @@ su_repo() {
   su_commits "$repo" "$since" "$author" "$name"
   su_branches "$repo" "$since" "$author" "$name"
   if [[ "$login" == "-" ]]; then
-    echo "status|-|$name|unavailable:gh-login (pass --login to include PRs)"
-  elif su_prs "$repo" "$since" "$login" "$name"; then
-    echo "status|-|$name|ok"
-  else
-    echo "status|-|$name|unavailable:gh"
+    prs="unavailable:gh-login (pass --login to include PRs)"
+  elif ! su_prs "$repo" "$since" "$login" "$name"; then
+    prs="unavailable:gh"
   fi
+  echo "status|-|$name|$prs"
   su_roadmap_blocked "$repo" "$name"
-  # Only the default (watermark-driven) run advances the watermark.
-  [[ -z "${SU_SINCE:-}" ]] && su_watermark_set "$key" "$(date +%s)"
+  # Only a default (watermark-driven) run that saw every source advances the
+  # watermark: PRs that could not be read stay in the next run's window.
+  [[ -z "${SU_SINCE:-}" && "$prs" == ok ]] && su_watermark_set "$key" "$(date +%s)"
   return 0
 }
 

@@ -39,7 +39,9 @@ a claude.ai login and does not exist in other assistants.
 - **Output:** `status.html` beside the state (inside the workspace), or
   `.octopus/status/roadmap.html` (self-gitignored, like `.octopus/reviews/`).
   `--out` for state modes must stay inside `consigliere.workspace`; targets with
-  `..` are rejected.
+  `..` are rejected. Roadmap mode's `--out` is unguarded on purpose — the
+  source is already public in the repo — while the default
+  `.octopus/status/` refuses a linked `.octopus/`.
 - **Workspace:** `$CONSIGLIERE_WORKSPACE`, else `consigliere: workspace:` in the
   user `.octopus.yml`.
 - **Page:** Blockers and Actions first, then Status by workstream, Decisions,

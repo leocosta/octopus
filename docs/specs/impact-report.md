@@ -42,7 +42,12 @@ work done with any assistant.
   `%(trailers:key=Co-authored-by)` matched against a per-assistant pattern
   table (a commit counts once per assistant).
 - **gh:** `pr list --author @me` created/merged in the window; reviews via
-  `reviewed-by:@me -author:@me`.
+  `reviewed-by:@me -author:@me`. Each query stands alone: a failed one is
+  left out and reported `unavailable:gh-query:<metric>`, never as 0.
+- **Session scan** runs in the background alongside the repo walks; if the
+  adapter exits non-zero the report carries `status|sessions|*|unavailable:adapter-error`.
+  A store directory that does not exist means the assistant is not used on
+  that machine and is left out.
 - **Sessions:** Claude — `~/.claude/projects/*/*.jsonl`, prompts = non-meta
   `user` entries with text and no `tool_result`; Codex —
   `~/.codex/sessions/**/rollout-*.jsonl`, project from `session_meta.cwd`,

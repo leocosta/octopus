@@ -105,6 +105,21 @@ check "refuses a linked docs/ on update"   t_linked_docs_resolve_refused
 check "refuses to append through a linked timeline"   t_no_follow_timeline
 check "refuses to create a postmortem through a link" t_no_follow_postmortem
 
+t_from_subdir() {
+  local r; r="$(new_repo)"; mkdir -p "$r/src/deep"
+  ( cd "$r/src/deep" && bash "$OCTOPUS_DIR/cli/octopus.sh" incident new "From a subdir" --sev SEV3 >/dev/null )
+  [[ -n "$(ls "$r"/docs/incidents/ 2>/dev/null)" && ! -e "$r/src/deep/docs" ]] \
+    && ( cd "$r/src" && bash "$OCTOPUS_DIR/cli/octopus.sh" incident list ) | grep -q 'From a subdir'
+}
+t_private_per_repo() {
+  local a b; a="$(mktemp -d)/api"; b="$(mktemp -d)/api"; FIXTURES+=("$(dirname "$a")" "$(dirname "$b")")
+  mkdir -p "$a" "$b"; git -C "$a" init -q; git -C "$b" init -q
+  ( cd "$a" && bash "$OCTOPUS_DIR/cli/octopus.sh" incident new "Only in A" --sev SEV2 --private >/dev/null )
+  ! ( cd "$b" && bash "$OCTOPUS_DIR/cli/octopus.sh" incident list --private ) | grep -q 'Only in A'
+}
+check "records land at the repo root from any subdirectory" t_from_subdir
+check "--private: two repos with the same name do not share a store" t_private_per_repo
+
 check "registered in commands.default" grep -q '^incident|' "$OCTOPUS_DIR/cli/lib/commands.default"
 
 # --- skill + docs -----------------------------------------------------------

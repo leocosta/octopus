@@ -27,12 +27,17 @@ in_slug() {
 # One line, no pipes (they are our field separator in `list`).
 in_clean() { printf '%s' "$1" | tr '\n\r|' '  /' | sed 's/^ *//; s/ *$//'; }
 
-# Root for this repo: private (user-scoped, keyed by repo name) or docs/incidents.
+in_toplevel() { git rev-parse --show-toplevel 2>/dev/null || pwd; }
+
+# Root for this repo, the same from any subdirectory: <toplevel>/docs/incidents,
+# or with --private a user-scoped store keyed by repo name + path checksum (two
+# repos named `api` must not share one store).
 in_root() {
+  local top; top="$(in_toplevel)"
   if [[ "${IN_PRIVATE:-0}" == 1 ]]; then
-    printf '%s/%s' "$IN_PRIVATE_BASE" "$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")"
+    printf '%s/%s-%s' "$IN_PRIVATE_BASE" "$(basename "$top")" "$(printf '%s' "$top" | cksum | awk '{print $1}')"
   else
-    printf '%s' "${IN_REPO_ROOT:-docs/incidents}"
+    printf '%s/%s' "$top" "${IN_REPO_ROOT:-docs/incidents}"
   fi
 }
 
@@ -65,7 +70,7 @@ in_meta_set() {
 in_guard_root() {
   local root base
   root="$(in_root)"
-  if [[ "${IN_PRIVATE:-0}" == 1 ]]; then base="$IN_PRIVATE_BASE"; else base="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; fi
+  if [[ "${IN_PRIVATE:-0}" == 1 ]]; then base="$IN_PRIVATE_BASE"; else base="$(in_toplevel)"; fi
   python3 -I -c 'import os,sys; r,b=map(os.path.realpath,sys.argv[1:]); sys.exit(0 if r.startswith(b+os.sep) else 1)' "$root" "$base" \
     || { echo "incident: refusing to use $root — it resolves outside $base" >&2; return 1; }
 }

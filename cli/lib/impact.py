@@ -112,6 +112,9 @@ def scan_codex(since):
 
 def sessions(args):
     for name, root, scan in (("claude", CLAUDE_DIR, scan_claude), ("codex", CODEX_DIR, scan_codex)):
+        # No store means the assistant is not used on this machine: nothing to
+        # count and nothing unreadable, so it is left out rather than reported.
+        # A store that exists but cannot be read is a different case (see NO_ADAPTER).
         if not os.path.isdir(root):
             continue
         per, all_days = {}, set()
