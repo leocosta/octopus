@@ -1,0 +1,35 @@
+---
+title: impact-report
+description: "Um relatório de impacto ancorado — commits, coautoria de assistentes, PRs, reviews e atividade de sessão numa janela, só metadados."
+source_hash: "sha256:cf06d6a6a635ea6c53d052869c24b46b4979aba5fcdeae26fce47cdaec0cf6b6"
+needs_retranslation: false
+---
+
+`/octopus:impact-report` responde "o que todo esse uso de assistente está
+entregando?" com o que as ferramentas registraram, e diz o que não conseguiu
+ver.
+
+## O que ele faz
+
+Ele roda o `octopus impact`, que conta commits, linhas e coautoria por
+assistente a partir do git, PRs e reviews a partir do `gh`, e atividade de
+sessão a partir dos transcripts do Claude Code e do Codex — lendo só
+timestamps e diretórios, nunca o texto das mensagens. Ele grava um relatório
+em markdown e outro em HTML em `~/.config/octopus/impact/`; a skill os resume.
+Uma fonte que ele não consegue ler aparece como indisponível, nunca como zero.
+
+As fontes, a regra de privacidade e o que o relatório não afirma estão na
+[página da skill impact-report](/octopus/pt-br/skills/impact-report/).
+
+## Uso & parâmetros
+
+```
+/octopus:impact-report [--since week|month|quarter|<N>d] [--repo <path>]... [--author <email>] [--project <name>] [--no-sessions]
+```
+
+- `--since` — a janela; padrão de 30 dias.
+- `--repo` — repetível; o padrão é o repo atual.
+- `--author` — de quem são os commits; o padrão é o seu email do git.
+- `--project` / `--no-sessions` — restringe ou pula a parte dos transcripts.
+
+[Fonte: `commands/impact-report.md`](https://github.com/leocosta/octopus/blob/main/commands/impact-report.md)

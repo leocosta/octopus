@@ -1,0 +1,33 @@
+---
+title: standup
+description: "Write the standup update — done, in progress, awaiting review, blocked — from git, the PRs and the roadmap, for you or the whole team."
+---
+
+`/octopus:standup` writes the yesterday / today / blockers update from what
+the tools already record, so nobody spends the start of a standup
+reconstructing it.
+
+## What it does
+
+It runs `octopus standup` — a plain shell command, the same in every
+assistant — and narrates its output, one line per item, each with its
+reference (`api#212`, `web@3f9c2e1`, `web:feat/refunds`). Blockers lead. A
+source it cannot read, such as PR state without an authenticated `gh`, is
+reported as unavailable rather than shown as an empty section.
+
+The rationale, the sections and the watermark rules live on the
+[standup skill page](/octopus/skills/standup/).
+
+## Usage & parameters
+
+```
+/octopus:standup [--team] [--author <email|name>] [--login <gh-login>] [--since <window>] [--repo <path>]...
+```
+
+- default — you: your git email for commits, the `gh` user for PRs.
+- `--team` — everyone in the repo(s).
+- `--author` / `--login` — someone else; an email is not a GitHub login, so PRs need `--login`.
+- `--since` — a one-off window such as `"3 days"`; does not move the watermark.
+- `--repo` — repeatable; default is the current repo.
+
+[Source: `commands/standup.md`](https://github.com/leocosta/octopus/blob/main/commands/standup.md)
