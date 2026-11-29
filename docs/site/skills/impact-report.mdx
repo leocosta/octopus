@@ -1,0 +1,56 @@
+---
+title: impact-report
+description: A grounded answer to "what is all this assistant usage actually shipping?" — commits, assistant co-authorship, PRs, reviews and session activity per project, from git, gh and local transcripts (metadata only). Written to your user config, never to a repo.
+sidebar:
+  order: 33
+---
+
+When a team adopts coding assistants, someone eventually asks what it is
+buying. `impact-report` answers with what the tools recorded over a window —
+per repo and per assistant — and says plainly what it could not see.
+
+## One command
+
+```
+/octopus:impact-report                     # last 30 days, current repo
+/octopus:impact-report --since quarter --repo ../api --repo ../web
+```
+
+It runs as a plain shell command, `octopus impact`, so the report is the same
+from Claude Code, Codex, Copilot, Gemini or OpenCode — and it counts work done
+with any of them.
+
+## What it counts
+
+| From | Numbers |
+|---|---|
+| **git** | commits, lines added and removed, and how many commits each assistant co-authored (read from `Co-Authored-By` trailers) |
+| **gh** | PRs opened, PRs merged, reviews given |
+| **Claude Code and Codex transcripts** | sessions, prompts and active days, split by project |
+
+Sessions in a folder that is not a repo — research, notes, investigation —
+show up with no matching commits. That is part of the answer: some of the
+time goes into work that never becomes a diff.
+
+## What it will not do
+
+- **Read what you wrote.** Transcripts are read for metadata only:
+  timestamps, working directory and the kind of each entry. No message text
+  reaches the report.
+- **Invent a zero.** A source it cannot read — no authenticated `gh`, an
+  assistant with no adapter yet (Gemini, Copilot, OpenCode) — is listed as
+  unavailable, not counted as nothing.
+- **Score you.** No productivity ratios or hour estimates. The columns do not
+  sum across assistants or repos, and the report says so.
+
+## Where the report goes
+
+A markdown file to paste into a review or a doc, and a self-contained HTML
+page to open or attach, both in `~/.config/octopus/impact/`. Personal usage
+data never lands in a repository.
+
+## Where it sits
+
+`impact-report` is part of the **[tech-lead](/octopus/bundles/tech-lead/)**
+bundle, next to [standup](/octopus/skills/standup/), which looks at the same
+activity since yesterday.

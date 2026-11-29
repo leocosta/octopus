@@ -1,0 +1,59 @@
+---
+title: impact-report
+description: Uma resposta ancorada para "o que todo esse uso de assistente está entregando de fato?" — commits, coautoria de assistentes, PRs, reviews e atividade de sessão por projeto, a partir do git, do gh e dos transcripts locais (só metadados). Gravado na sua config de usuário, nunca num repo.
+sidebar:
+  order: 33
+source_hash: "sha256:8e2db03dec254ba53d4fcf074860ac7ccb795658890c72042b433db413dfc146"
+needs_retranslation: false
+---
+
+Quando um time adota coding assistants, alguém acaba perguntando o que isso
+está trazendo. O `impact-report` responde com o que as ferramentas
+registraram numa janela — por repo e por assistente — e diz claramente o que
+não conseguiu ver.
+
+## Um comando
+
+```
+/octopus:impact-report                     # últimos 30 dias, repo atual
+/octopus:impact-report --since quarter --repo ../api --repo ../web
+```
+
+Ele roda como um comando de shell comum, `octopus impact`, então o relatório
+é o mesmo no Claude Code, Codex, Copilot, Gemini ou OpenCode — e conta o
+trabalho feito com qualquer um deles.
+
+## O que ele conta
+
+| De onde | Números |
+|---|---|
+| **git** | commits, linhas adicionadas e removidas, e quantos commits cada assistente coassinou (lido dos trailers `Co-Authored-By`) |
+| **gh** | PRs abertos, PRs mergeados, reviews feitos |
+| **Transcripts do Claude Code e do Codex** | sessões, prompts e dias ativos, divididos por projeto |
+
+Sessões numa pasta que não é um repo — pesquisa, notas, investigação —
+aparecem sem commits correspondentes. Isso faz parte da resposta: parte do
+tempo vai para trabalho que nunca vira diff.
+
+## O que ele não faz
+
+- **Ler o que você escreveu.** Os transcripts são lidos só para metadados:
+  timestamps, diretório de trabalho e o tipo de cada entrada. Nenhum texto de
+  mensagem chega ao relatório.
+- **Inventar um zero.** Uma fonte que ele não consegue ler — sem `gh`
+  autenticado, um assistente ainda sem adapter (Gemini, Copilot, OpenCode) —
+  aparece como indisponível, não como nada.
+- **Dar nota para você.** Sem razões de produtividade nem estimativa de horas.
+  As colunas não somam entre assistentes ou repos, e o relatório diz isso.
+
+## Para onde vai o relatório
+
+Um arquivo markdown para colar numa avaliação ou num doc, e uma página HTML
+autocontida para abrir ou anexar, ambos em `~/.config/octopus/impact/`. Dados
+pessoais de uso nunca vão para um repositório.
+
+## Onde ele fica
+
+`impact-report` faz parte do bundle **[tech-lead](/octopus/bundles/tech-lead/)**,
+ao lado do [standup](/octopus/skills/standup/), que olha a mesma atividade
+desde ontem.
