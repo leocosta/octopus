@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.104.0] - 2026-11-29
+
+✨ **Four leadership tools that work in every assistant.** `standup`, `status-page`, `incident-response` and `impact-report` each run as a plain `octopus <cmd>` shell command, with a thin skill and a `/octopus:<name>` slash command on top. Claude Code, Codex, Copilot, Gemini and OpenCode all get the same output. The Claude Code plugins that inspired them reach only one assistant, and `project-artifact` also needs a claude.ai login. Every command reports a source it cannot read as `unavailable:<reason>` and never as zero. (#251)
+
+✨ **`standup` writes the update from what the tools already know.** It sorts work since your last standup into done, in progress, awaiting review and blocked. The sources are git commits and unmerged branches, PRs via `gh` (failing checks and requested changes count as blocked), and roadmap items marked blocked. It works for you, `--team`, or several repos. A per-repo watermark in your user config makes each run pick up where the last one ended. A failed PR query holds the watermark so those PRs are not skipped. (#251)
+
+✨ **`status-page` gives stakeholders a page they can open.** It renders a consigliere project or context, or `docs/roadmap.md`, into one self-contained HTML file: no scripts, no external assets, light and dark themes. Every item keeps its source anchor. The page is regenerated in place, with a summary of what was added or removed. State pages stay inside the private workspace, and Political risk is left out unless you pass `--include-political-risk`. (#251)
+
+✨ **`incident-response` keeps the record while the team works the problem.** `octopus incident` writes the id, the UTC timestamps, the severity and an append-only timeline into `docs/incidents/` at the repo root. The model never edits a past entry. The skill runs triage, updates and a blameless postmortem scaffolded with those facts. Action items are proposed to the roadmap only on confirmation, non-obvious causes go to `knowledge/`, and the fix goes through `debug`. `--private` keeps a record, such as a security incident, out of the repo. (#251)
+
+✨ **`impact-report` answers "what is this usage shipping?"** It counts commits, lines, per-assistant co-authorship from `Co-Authored-By` trailers, PRs opened and merged, and reviews given. It adds session activity per project from Claude Code and Codex transcripts. Transcripts are read for metadata only, so no message text reaches the report. Gemini, Copilot and OpenCode appear as `unavailable:no-adapter`. Markdown and HTML reports go to `~/.config/octopus/impact/` and never into a repo. (#251)
+
+♻️ The `.gitignore` guard shared by `audit-cache`, `review-session` and `status-page` is now a single helper, and behavioural tests share `tests/lib/assert.sh`. Write paths in the new commands are hardened, with tests. 📝 The site gains EN and pt-BR pages for the four skills, a Leadership & reporting section in Commands, and updated `tech-lead`, `consigliere` and `knowledge` bundle pages. The roadmap adds Cluster 38 (RM-194–204), a gap analysis against Anthropic's public reference repos. (#251)
+
+**Upgrade note:** run `octopus setup` to pick up the new skills and slash commands. `standup`, `incident-response` and `impact-report` are in the `tech-lead` bundle. `status-page` is in `consigliere` and `knowledge`.
+
 ## [1.103.0] - 2026-11-22
 
 ✨ **Turn individual hooks off, and have it stick.** `octopus setup` now lists each of the 18 agent hooks by group (guards that block, edit automation, session context), all checked, so you can leave out the ones that don't fit the repo. `octopus hooks list | disable <id> | enable <id>` does the same from the CLI. The choice lives in `disabledHooks:` in `.octopus.yml`, so every setup run applies it, including the one `octopus update` triggers. Before, the only per-hook switch, `OCTOPUS_DISABLED_HOOKS`, lasted a single run. Turning a guard off asks for confirmation in a terminal. Manifest reading also tolerates CRLF line endings. (#248)
