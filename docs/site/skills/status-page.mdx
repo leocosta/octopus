@@ -1,0 +1,57 @@
+---
+title: status-page
+description: A living status page anyone can open — a consigliere project or context, or the repo roadmap, rendered as one self-contained HTML file and regenerated in place with a summary of what changed.
+sidebar:
+  order: 31
+---
+
+`context-status` answers *you*, in the terminal. The people you report to,
+and the people who depend on your project, do not run an assistant — they
+need a page they can open. `status-page` renders it: blockers, actions with
+owners, decisions and the system map, each line traced to the source it came
+from.
+
+## One command
+
+```
+/octopus:status-page --project checkout-revamp
+/octopus:status-page --context payments
+/octopus:status-page --roadmap
+```
+
+It runs as a plain shell command, `octopus status-page`, so the page is the
+same whether you work in Claude Code, Codex, Copilot, Gemini or OpenCode — and
+opening it needs no assistant, plugin or login at all.
+
+## What you get
+
+- **One HTML file** — inline styles, light and dark, no scripts, no external
+  assets. Attach it, drop it in a shared drive, open it offline.
+- **Blockers and actions first**, then workstream status, decisions and the
+  system & area map.
+- **Every line cites its source** (`src: sources/…`), exactly as the
+  workspace records it. Nothing is added.
+- **Regenerated in place.** Run it again and it rewrites the same file and
+  tells you what changed: items added, items removed, or nothing.
+
+The roadmap mode does the same for `docs/roadmap.md`: counts by status, a
+Blocked strip, and a table per cluster, written to
+`.octopus/status/roadmap.html` (kept out of git automatically).
+
+## Shared by default, so private by default
+
+The Political risk section is your read of the organization, not something to
+circulate. It is left out unless you pass `--include-political-risk`.
+
+The page for a project or context is written next to its `state.md`, inside
+your private workspace, and nowhere else — the same write-guard the rest of
+the consigliere follows.
+
+## Where it sits
+
+`status-page` is part of the **[consigliere](/octopus/bundles/consigliere/)**
+bundle (project and context pages) and the
+**[knowledge](/octopus/bundles/knowledge/)** bundle (the roadmap page). It
+renders the state [digest-source](/octopus/skills/digest-source/) writes;
+[context-status](/octopus/skills/context-status/) reads the same state in the
+terminal.
