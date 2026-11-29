@@ -1,0 +1,57 @@
+---
+title: standup
+description: A standup digest — done, in progress, awaiting review, blocked — since your last standup, for you or the whole team, across one or more repos. Built from git, PRs and the roadmap, so it works from any coding assistant.
+sidebar:
+  order: 30
+---
+
+`standup` answers the question every lead asks before a standup: *what
+actually moved since yesterday, and what is stuck?* The tools already know —
+commits, merged PRs, PRs waiting on review or red on CI, roadmap items marked
+blocked. `standup` collects that in one pass and writes the yesterday / today
+/ blockers update for you.
+
+## One command
+
+```
+/octopus:standup                 # you, since your last standup
+/octopus:standup --team          # everyone
+/octopus:standup --since "3 days" --repo ../api --repo ../web
+```
+
+The work happens in a plain shell command, `octopus standup`, so the same
+digest is available from Claude Code, Codex, Copilot, Gemini or OpenCode. The
+skill only narrates it.
+
+## Where each item comes from
+
+| Section | Evidence |
+|---|---|
+| **Done** | commits in the window; PRs merged in it |
+| **In progress** | draft PRs; local branches with unmerged commits |
+| **Awaiting review** | open PRs with no blocking state |
+| **Blocked** | PRs with changes requested or failing checks; roadmap items with `Status: blocked` |
+
+Every line in the update carries its reference — `api#212`, `web@3f9c2e1`,
+`octopus:RM-042` — so you can open the thing being talked about.
+
+## It says when it cannot see
+
+Without an authenticated `gh`, PR state is reported as **unavailable**, not
+as "nothing in review". A git email is not a GitHub login, so asking for
+someone else's update with `--author` includes their PRs only when you also
+pass `--login`. Absence of evidence is never shown as zero.
+
+## Since the last standup
+
+By default each run starts where the previous one ended, using a watermark
+kept in your user config (never in the repo). `--since` overrides the window
+for one run without moving it — handy on a Monday. A run whose PR query
+failed leaves the watermark where it was, so those PRs are not skipped. To get one every morning,
+host it on `/schedule` or `/loop`.
+
+## Where it sits
+
+`standup` is part of the **[tech-lead](/octopus/bundles/tech-lead/)** bundle.
+It shares its shape — deterministic core, cheap-tier narration — with
+[knowledge-briefing](/octopus/skills/knowledge-briefing/).

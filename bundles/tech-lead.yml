@@ -1,5 +1,5 @@
 name: tech-lead
-description: The engineering-leadership kit — mentor-driven review that teaches the why, new-engineer onboarding, a first-class team Definition of Done, self-serve standards lookup, team-level learning from recurring review feedback, and cross-repo adoption/drift audit + fleet bootstrap. The manager's one-stop install on the control repo; layers on top of quality + starter. Per-repo leadership (mentor, onboarding, DoD, standards, the review-log capture hook) reaches the fleet via the baseline, not this bundle.
+description: The engineering-leadership kit — mentor-driven review that teaches the why, new-engineer onboarding, a first-class team Definition of Done, self-serve standards lookup, team-level learning from recurring review feedback, cross-repo adoption/drift audit + fleet bootstrap, incident response with blameless postmortems, a standup digest, and an impact report. The manager's one-stop install on the control repo; layers on top of quality + starter. Per-repo leadership (mentor, onboarding, DoD, standards, the review-log capture hook) reaches the fleet via the baseline, not this bundle.
 category: intent
 persona_question: "Are you leading a team — raising the technical bar and autonomy across one or more repos?"
 persona_default: false
@@ -10,6 +10,9 @@ skills:
   - continuous-learning       # RM-093 — team mode: recurring review feedback → rule candidates
   - audit-fleet               # RM-094 — cross-repo adoption + drift audit (control-plane)
   - fleet-bootstrap           # RM-095 — converge the fleet onto a layered standard (control-plane)
+  - incident-response         # RM-196 — triage → updates → blameless postmortem on an append-only record
+  - standup                   # RM-197 — done / in progress / blocked digest from git, PRs and the roadmap
+  - impact-report             # RM-198 — what shipped: commits, co-authorship, PRs, sessions (metadata only)
 roles:
   - mentor                    # RM-089 — teaches the why
   - architect                 # existing — gates

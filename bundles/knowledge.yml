@@ -7,6 +7,7 @@ skills:
   - knowledge-hygiene
   - knowledge-synthesize
   - knowledge-briefing
+  - status-page               # RM-199 — roadmap / state rendered as a shareable HTML page
 roles: []
 rules: []
 mcp: []

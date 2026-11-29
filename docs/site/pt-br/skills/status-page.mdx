@@ -1,0 +1,59 @@
+---
+title: status-page
+description: Uma status page viva que qualquer pessoa consegue abrir — um projeto ou contexto do consigliere, ou o roadmap do repo, renderizado como um único arquivo HTML autocontido e regenerado no mesmo lugar com um resumo do que mudou.
+sidebar:
+  order: 31
+source_hash: "sha256:73225eb5a453e5b9cec577a5ebc8e04642f6d47cbc5375dcf1741adf6bbc62e0"
+needs_retranslation: false
+---
+
+O `context-status` responde a *você*, no terminal. As pessoas para quem você
+reporta, e as que dependem do seu projeto, não rodam um assistente — elas
+precisam de uma página que consigam abrir. O `status-page` gera essa página:
+bloqueios, ações com dono, decisões e o mapa de sistemas, cada linha
+rastreada até a fonte de onde veio.
+
+## Um comando
+
+```
+/octopus:status-page --project checkout-revamp
+/octopus:status-page --context payments
+/octopus:status-page --roadmap
+```
+
+Ele roda como um comando de shell comum, `octopus status-page`, então a
+página é a mesma se você trabalha no Claude Code, Codex, Copilot, Gemini ou
+OpenCode — e abri-la não exige assistente, plugin nem login.
+
+## O que você recebe
+
+- **Um arquivo HTML** — estilos inline, tema claro e escuro, sem scripts, sem
+  assets externos. Anexe, coloque num drive compartilhado, abra offline.
+- **Bloqueios e ações primeiro**, depois status por frente, decisões e o
+  mapa de sistemas e áreas.
+- **Toda linha cita sua fonte** (`src: sources/…`), exatamente como o
+  workspace registra. Nada é acrescentado.
+- **Regenerada no mesmo lugar.** Rode de novo e ela reescreve o mesmo arquivo
+  e diz o que mudou: itens adicionados, itens removidos, ou nada.
+
+O modo roadmap faz o mesmo com o `docs/roadmap.md`: contagem por status, uma
+faixa de itens travados e uma tabela por cluster, gravada em
+`.octopus/status/roadmap.html` (mantida fora do git automaticamente).
+
+## Feita para compartilhar, então privada por padrão
+
+A seção de risco político é a sua leitura da organização, não algo para
+circular. Ela fica de fora, a menos que você passe `--include-political-risk`.
+
+A página de um projeto ou contexto é gravada ao lado do `state.md` dele,
+dentro do seu workspace privado, e em nenhum outro lugar — o mesmo
+write-guard que o resto do consigliere segue.
+
+## Onde ela fica
+
+`status-page` faz parte do bundle **[consigliere](/octopus/bundles/consigliere/)**
+(páginas de projeto e contexto) e do bundle
+**[knowledge](/octopus/bundles/knowledge/)** (a página do roadmap). Ela
+renderiza o state que o [digest-source](/octopus/skills/digest-source/)
+escreve; o [context-status](/octopus/skills/context-status/) lê o mesmo state
+no terminal.

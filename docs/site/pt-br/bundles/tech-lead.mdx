@@ -1,9 +1,9 @@
 ---
 title: tech-lead
-description: O kit de liderança de engenharia — review com mentor, onboarding, uma Definition of Done do time, standards self-serve, aprendizado de time, e auditoria cross-repo + fleet bootstrap. O install one-stop do manager no repo de controle.
+description: O kit de liderança de engenharia — review com mentor, onboarding, uma Definition of Done do time, standards self-serve, aprendizado de time, auditoria cross-repo + fleet bootstrap, resposta a incidentes, standups e um relatório de impacto. O install one-stop do manager no repo de controle.
 sidebar:
   order: 8
-source_hash: "sha256:2462b78ebf6eb78fde5cae7ca03f156dcfcb86c3686e5de8144011026343b0fa"
+source_hash: "sha256:59e838a7152d66a2fee6cddd377d1ca094c1616b2a7def18c98a4f338a260c01"
 needs_retranslation: false
 ---
 
@@ -15,11 +15,14 @@ pra subir a régua e a autonomia nos meus repos."*
 
 ## Por que existe
 
-Os outros sete itens entregam cada um uma peça — `mentor` ensina
+Cada item entrega uma peça — `mentor` ensina
 o porquê, `onboarding` rampa um hire, `definition-of-done` torna o "pronto"
 explícito, `standards` responde "qual nossa regra pra X", `continuous-learning`
 (team mode) transforma feedback recorrente de review em regras, `audit-fleet`
-mostra onde a frota driftou, `fleet-bootstrap` converge. Sem um bundle, um lead
+mostra onde a frota driftou, `fleet-bootstrap` converge, `incident-response`
+transforma um incidente num postmortem blameless com action items rastreados,
+`standup` escreve o update diário a partir do que o git e os PRs já sabem, e
+`impact-report` responde o que o uso de assistentes do time está entregando. Sem um bundle, um lead
 montaria tudo isso à mão. O `tech-lead` é a composição.
 
 Ele **lay sobre** `quality` + `starter` — um lead ainda quer o workflow de
@@ -48,6 +51,9 @@ skills:
   - continuous-learning  # team mode: recurring review feedback → rule candidates
   - audit-fleet          # cross-repo adoption + drift audit (control-plane)
   - fleet-bootstrap      # converge the fleet onto a layered standard (control-plane)
+  - incident-response    # triage → updates → blameless postmortem on an append-only record
+  - standup              # done / in progress / blocked from git, PRs and the roadmap
+  - impact-report        # commits, co-authorship, PRs, sessions (metadata only)
 roles:
   - mentor               # teaches the why (pairs with architect's gate)
   - architect            # gates technical quality / ADR compliance

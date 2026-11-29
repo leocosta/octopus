@@ -14,7 +14,7 @@ check() { local d="$1"; shift; if "$@"; then echo "PASS: $d"; PASS=$((PASS + 1))
 tier_of() { grep -m1 '^model:[[:space:]]' "$DIR/skills/$1/SKILL.md" 2>/dev/null | sed 's/^model:[[:space:]]*//'; }
 
 # Mechanical / narration / deterministic-core-with-thin-LLM → haiku.
-HAIKU="knowledge-briefing knowledge-synthesize knowledge-hygiene code-metrics"
+HAIKU="knowledge-briefing knowledge-synthesize knowledge-hygiene code-metrics standup status-page impact-report"
 # Reasoning over content, but not architecture/code-gen → sonnet (off Opus).
 SONNET="compress-skill map-system launch-release scaffold-skill continuous-learning definition-of-done"
 # Genuine reasoning / code generation — must NOT be cheap-tiered.

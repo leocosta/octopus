@@ -1,6 +1,6 @@
 ---
 title: Commands
-description: Slash commands that wrap Octopus skills and CLI subcommands into one-keystroke invocations — branch / commit / PR / merge cycle, doc lifecycle, audits, delegation, and release.
+description: Slash commands that wrap Octopus skills and CLI subcommands into one-keystroke invocations — branch / commit / PR / merge cycle, doc lifecycle, audits, delegation, leadership reporting, and release.
 sidebar:
   order: 1
 ---
@@ -97,6 +97,18 @@ the relevant ones in parallel.
 | `/octopus:interview` | Grill the user on a plan or design until each branch of the decision tree resolves. | — |
 | `/octopus:triage-issues` | Walk incoming bugs and feature requests through the triage state machine. | — |
 | `/octopus:respond-to-reviewoposals` | Review `.octopus/proposals/<ts>.md` candidates from the knowledge-update Stop hook; promote / partial / archive / discard. | [→](./respond-to-reviewoposals/) |
+
+## Leadership & reporting
+
+Each runs as a plain `octopus <cmd>` shell command underneath, so the same
+output is available from every assistant Octopus delivers to.
+
+| Command | What it produces | Detail |
+|---|---|---|
+| `/octopus:standup` | Done / in progress / awaiting review / blocked since the last standup, from git, PRs and the roadmap. | [→](/octopus/skills/standup/) |
+| `/octopus:incident-response` | An incident record with a tool-written UTC timeline, then a blameless postmortem; action items proposed to the roadmap. | [→](/octopus/skills/incident-response/) |
+| `/octopus:impact-report` | Commits, assistant co-authorship, PRs, reviews and session activity over a window — metadata only, written to user config. | [→](/octopus/skills/impact-report/) |
+| `/octopus:status-page` | A consigliere project/context or the roadmap as one self-contained HTML page, regenerated in place. | [→](/octopus/skills/status-page/) |
 
 ## Launches & releases
 

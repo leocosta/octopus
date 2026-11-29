@@ -39,3 +39,4 @@ tests/__pycache__/
 .worktrees/
 bin/fzf/
 .claude/core/
+.octopus/status/

@@ -3,7 +3,7 @@ title: knowledge
 description: Manutenção da base de conhecimento — higiene (obsolescência, órfãos, links quebrados), síntese (conexões cross-node, contexto esquecido, contradições) e briefing proativo (o que mudou, o que precisa de atenção).
 sidebar:
   order: 11
-source_hash: ""
+source_hash: "sha256:4c9216a33aa3fa0d03ac935c5d8357ca0fa41a3020a5941ee55a3b28ff79f7fc"
 needs_retranslation: false
 ---
 
@@ -31,6 +31,7 @@ skills:
   - knowledge-hygiene    # obsolescência, órfãos, links quebrados, archive drift
   - knowledge-synthesize # conexões cross-node, contexto esquecido, contradições
   - knowledge-briefing   # o que mudou, o que precisa de atenção, digest proativo
+  - status-page          # o roadmap (ou um state do consigliere) como página HTML compartilhável
 roles: []
 ```
 
@@ -52,6 +53,10 @@ roles: []
   conhecimento desde um determinado ponto (última sessão, última semana, último
   release) e sinaliza entradas que precisam de uma decisão humana. Projetado para
   rodar no início de uma sessão ou sprint para orientar o agent e o time.
+- **`status-page`** — renderiza o `docs/roadmap.md` como uma única página HTML
+  autocontida (contagem por status, uma faixa de Blocked, uma tabela por
+  cluster) para quem não abre o repo. Regenerada no mesmo lugar, com um resumo
+  do que mudou.
 
 ### Por que algumas coisas não estão aqui
 
@@ -59,7 +64,7 @@ roles: []
   uma verificação de divergência signal-only atrelada ao diff de código. Pertence
   ao [`quality`](/octopus/bundles/quality/) porque seu trigger e
   escopo são centrados no diff, não na árvore de conhecimento.
-- **`doc-lifecycle`, `doc-adr`** — essas produzem conhecimento; as três deste
+- **`doc-lifecycle`, `doc-adr`** — essas produzem conhecimento; as deste
   bundle o consomem e mantêm. Os produtores vivem no `starter` e no `docs`.
 
 ## Workflow que isso habilita

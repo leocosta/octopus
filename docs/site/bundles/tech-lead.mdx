@@ -1,6 +1,6 @@
 ---
 title: tech-lead
-description: The engineering-leadership kit — mentor-driven review, onboarding, a team Definition of Done, self-serve standards, team-level learning, and cross-repo audit + fleet bootstrap. The manager's one-stop install on the control repo.
+description: The engineering-leadership kit — mentor-driven review, onboarding, a team Definition of Done, self-serve standards, team-level learning, cross-repo audit + fleet bootstrap, incident response, standups and an impact report. The manager's one-stop install on the control repo.
 sidebar:
   order: 8
 ---
@@ -13,11 +13,14 @@ apparatus to raise the bar and the autonomy across my repos."*
 
 ## Why this exists
 
-The other seven items each ship one piece — `mentor` teaches the
+Each item ships one piece — `mentor` teaches the
 why, `onboarding` ramps a hire, `definition-of-done` makes "done" explicit,
 `standards` answers "what's our rule for X", `continuous-learning` (team mode)
 turns recurring review feedback into rules, `audit-fleet` shows where the
-fleet drifts, `fleet-bootstrap` converges it. Without a bundle, a lead would
+fleet drifts, `fleet-bootstrap` converges it, `incident-response` turns an
+outage into a blameless postmortem with tracked action items, `standup`
+writes the daily update from what git and the PRs already know, and
+`impact-report` answers what the team's assistant usage is shipping. Without a bundle, a lead would
 assemble all of that by hand. `tech-lead` is the composition.
 
 It **layers on top of** `quality` + `starter` — a lead still wants the
@@ -46,6 +49,9 @@ skills:
   - continuous-learning  # team mode: recurring review feedback → rule candidates
   - audit-fleet          # cross-repo adoption + drift audit (control-plane)
   - fleet-bootstrap      # converge the fleet onto a layered standard (control-plane)
+  - incident-response    # triage → updates → blameless postmortem on an append-only record
+  - standup              # done / in progress / blocked from git, PRs and the roadmap
+  - impact-report        # commits, co-authorship, PRs, sessions (metadata only)
 roles:
   - mentor               # teaches the why (pairs with architect's gate)
   - architect            # gates technical quality / ADR compliance

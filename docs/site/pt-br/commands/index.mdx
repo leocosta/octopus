@@ -1,9 +1,9 @@
 ---
 title: Commands
-description: Slash commands que encapsulam skills do Octopus e subcomandos da CLI em invocações de uma tecla — ciclo branch / commit / PR / merge, ciclo de vida de docs, auditorias, delegação e release.
+description: Slash commands que encapsulam skills do Octopus e subcomandos da CLI em invocações de uma tecla — ciclo branch / commit / PR / merge, ciclo de vida de docs, auditorias, delegação, reporte de liderança e release.
 sidebar:
   order: 1
-source_hash: "sha256:1e4aa2c997318d759e4846c6dd5ec3b680c98f9dd90d62c7d806ba320d370f59"
+source_hash: "sha256:0ab761286f083a8c6eab5543537255af90cbe5097698ed0d887d490ba64c3bd8"
 needs_retranslation: false
 ---
 
@@ -100,6 +100,18 @@ Todas as auditorias encapsulam suas respectivas skills. Execute
 | `/octopus:interview` | Grelha o usuário sobre um plan ou design até que cada ramo da árvore de decisão se resolva. | — |
 | `/octopus:triage-issues` | Conduz bugs e feature requests recebidos pela máquina de estados de triagem. | — |
 | `/octopus:respond-to-reviewoposals` | Revisa candidatos em `.octopus/proposals/<ts>.md` vindos do Stop hook de knowledge-update; promote / partial / archive / discard. | [→](./respond-to-reviewoposals/) |
+
+## Liderança & reporte
+
+Cada um roda por baixo como um comando de shell comum, `octopus <cmd>`, então
+a mesma saída está disponível em todos os assistentes que o Octopus atende.
+
+| Command | O que produz | Detalhe |
+|---|---|---|
+| `/octopus:standup` | Feito / em andamento / aguardando review / travado desde o último standup, a partir do git, dos PRs e do roadmap. | [→](/octopus/pt-br/skills/standup/) |
+| `/octopus:incident-response` | Um registro de incidente com timeline em UTC escrita pela ferramenta e, depois, um postmortem blameless; action items propostos ao roadmap. | [→](/octopus/pt-br/skills/incident-response/) |
+| `/octopus:impact-report` | Commits, coautoria de assistentes, PRs, reviews e atividade de sessão numa janela — só metadados, gravado na config do usuário. | [→](/octopus/pt-br/skills/impact-report/) |
+| `/octopus:status-page` | Um projeto/contexto do consigliere ou o roadmap como uma única página HTML autocontida, regenerada no mesmo lugar. | [→](/octopus/pt-br/skills/status-page/) |
 
 ## Lançamentos & releases
 
