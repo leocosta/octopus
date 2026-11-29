@@ -2314,3 +2314,262 @@ name was empty and GitHub fell back to displaying the raw tag. Every release up
 to v1.102.0 is nameless. The title now defaults to the version, with an
 optional third argument appending a short human theme
 (`v1.102.0 — The rigidity axis`).
+
+### Cluster 38 — Anthropic reference-repo parity
+
+_Added 2026-11-29. Gap analysis against five public Anthropic repositories
+(`claude-code-playground`, `skills`, `claude-plugins-official`,
+`launch-your-agent`, `knowledge-work-plugins`) — see
+[research](research/2026-11-29-anthropic-reference-repos.md). The engineering
+workflow core is already covered; the gaps are distribution, a handful of
+engineering-leadership skills, and capabilities the ecosystem now ships that
+Octopus should recommend rather than rebuild. RM-196..199 are the exception by
+decision: they are built natively, as an `octopus <cmd>` core plus a thin
+skill, so they work in every assistant Octopus delivers to — a Claude Code
+plugin would cover only one._
+
+| RM | Item | Theme |
+|----|------|-------|
+| RM-194 | Recommend the official LSP plugins from the `stack-*` bundles | ecosystem / stack |
+| RM-195 | Ship Octopus as a Claude Code plugin marketplace | distribution |
+| RM-196 | `incident-response` skill | manager multiplier |
+| RM-197 | `standup` skill | manager multiplier |
+| RM-198 | Personal impact report from session transcripts | manager multiplier |
+| RM-199 | Publishable living status page | knowledge output |
+| RM-200 | Recommend Anthropic's document and MCP skills | ecosystem |
+| RM-201 | Interview → Managed Agent → scheduled deployment | agents |
+| RM-202 | Author hooks from natural-language intent | hooks |
+| RM-203 | Behavioral-equivalence proof for migrations | refactoring |
+| RM-204 | Evaluate the low-stakes leftovers | triage |
+
+### RM-194 — Recommend the official LSP plugins from the `stack-*` bundles
+
+- **Priority:** 🔴 High
+- **Effort:** low
+- **Status:** proposed
+- **Added:** 2026-11-29
+- **Research:** [anthropic-reference-repos](research/2026-11-29-anthropic-reference-repos.md)
+
+LSP is parked under Cluster 15 (Tier B) as "high value, high effort — probably
+needs an MCP server wrapping language servers per stack". The official
+marketplace now ships `typescript-lsp`, `csharp-lsp` and `pyright-lsp`, which
+are exactly the stacks `stack-typescript`, `stack-csharp` and `stack-python`
+cover. Have each bundle recommend (or, with consent, enable) the matching
+plugin during `octopus setup`, and have `octopus doctor` report when the
+language server binary it depends on is missing.
+
+**Rationale:** The premise that kept LSP parked no longer holds. Symbol
+navigation is the practice the large-codebase article called critical for typed
+languages, and it now costs a manifest entry instead of an MCP server.
+
+---
+
+### RM-195 — Ship Octopus as a Claude Code plugin marketplace
+
+- **Priority:** 🔴 High
+- **Effort:** high
+- **Status:** proposed
+- **Added:** 2026-11-29
+- **Research:** [anthropic-reference-repos](research/2026-11-29-anthropic-reference-repos.md)
+
+Publish a `.claude-plugin/marketplace.json` so Octopus bundles install via
+`/plugin marketplace add` + `/plugin install`, alongside the existing submodule
+and `setup.sh` path. Open questions for the spec: which artifacts a plugin can
+carry versus what still needs `setup.sh` (rules, `.octopus.yml`, generated
+`CLAUDE.md`, multi-assistant delivery); whether each bundle is its own plugin;
+and how plugin versioning lines up with Octopus releases and signing (RM-152..155).
+
+**Rationale:** Every Anthropic repo in the reference set is plugin-installable;
+Octopus is not. For a team rolling Octopus across many repos, the submodule is
+the highest-friction step, and Claude Code users already expect the plugin
+path.
+
+---
+
+### RM-196 — `incident-response` skill
+
+- **Priority:** 🟡 Medium
+- **Effort:** medium
+- **Status:** in progress
+- **Added:** 2026-11-29
+- **Research:** [anthropic-reference-repos](research/2026-11-29-anthropic-reference-repos.md)
+- **Spec:** [incident-response](specs/incident-response.md)
+
+A skill for the tech-lead bundle, on an `octopus incident` record core
+(ids, UTC timestamps, status and an append-only timeline written by the tool,
+not the model), that runs the incident loop: timeline capture,
+impact and blast radius, mitigation log, then a blameless postmortem whose
+action items land in the roadmap and whose non-obvious causes feed `knowledge/`
+(reusing the `debug` protocol's "document the non-obvious cause" step).
+Reference: `knowledge-work-plugins/engineering/skills/incident-response`.
+
+**Rationale:** Incidents are where a team learns the most and records the
+least. Cluster 16 already names "an engineer who just debugged a production
+incident" as the payoff case for the knowledge loop, but no skill exists to
+drive it.
+
+---
+
+### RM-197 — `standup` skill
+
+- **Priority:** 🟡 Medium
+- **Effort:** low
+- **Status:** in progress
+- **Added:** 2026-11-29
+- **Research:** [anthropic-reference-repos](research/2026-11-29-anthropic-reference-repos.md)
+- **Spec:** [standup](specs/standup.md)
+
+Produce a standup digest — done, in progress, blocked — from git activity, open
+PRs and review state, and roadmap status since the last run, per person or per
+team. Read-only and grounded, with the same watermark approach as
+`knowledge-briefing`; cadence is left to `/schedule` or `/loop`. Core:
+`octopus standup`, so every assistant gets the same digest. Reference:
+`knowledge-work-plugins/engineering/skills/standup`.
+
+**Rationale:** A manager across several repos spends standup time
+reconstructing state the tools already have. This is cheap given the
+`knowledge-briefing` machinery, and fits the tech-lead bundle.
+
+---
+
+### RM-198 — Personal impact report from session transcripts
+
+- **Priority:** 🟡 Medium
+- **Effort:** medium
+- **Status:** in progress
+- **Added:** 2026-11-29
+- **Research:** [anthropic-reference-repos](research/2026-11-29-anthropic-reference-repos.md)
+- **Spec:** [impact-report](specs/impact-report.md)
+
+`octopus impact` reports what was shipped over a window — commits, lines,
+assistant co-authorship (from `Co-Authored-By` trailers), PRs opened and
+merged, reviews given — from git and gh, which every assistant leaves behind.
+Session activity per project comes from local transcripts where an adapter
+exists (Claude Code and Codex), reading metadata only; Gemini, Copilot and
+OpenCode are reported `unavailable:no-adapter`, never zero. Markdown and HTML
+reports land in user config, never a repo. Reference, not dependency: the
+`receipts` plugin, which reads Claude Code transcripts only.
+
+**Rationale:** The question "what is all this actually getting us?" comes up
+when rolling Octopus out to a team. A grounded answer from real data beats
+anecdotes, and it doubles as input for performance reviews and retros.
+
+---
+
+### RM-199 — Publishable living status page
+
+- **Priority:** 🟡 Medium
+- **Effort:** medium
+- **Status:** in progress
+- **Added:** 2026-11-29
+- **Research:** [anthropic-reference-repos](research/2026-11-29-anthropic-reference-repos.md)
+- **Spec:** [status-page](specs/status-page.md)
+
+`octopus status-page` renders a consigliere project or context `state.md` — or
+`docs/roadmap.md` — into one self-contained HTML file (no scripts, no external
+assets, light/dark), regenerated in place with a summary of what changed.
+Blockers and actions lead; Political risk is opt-in; state pages are written
+only inside the workspace (write-guard). A separate skill keeps
+`context-status` read-only. Reference, not dependency: `project-artifact`,
+which needs Claude Code's Artifact tool and a claude.ai login.
+
+**Rationale:** Today both skills answer in text that lives only in the
+terminal. A transversal project (Cluster 17) needs something stakeholders can
+open without an assistant session — in any assistant.
+
+---
+
+### RM-200 — Recommend Anthropic's document and MCP skills
+
+- **Priority:** 🟡 Medium
+- **Effort:** trivial
+- **Status:** proposed
+- **Added:** 2026-11-29
+- **Research:** [anthropic-reference-repos](research/2026-11-29-anthropic-reference-repos.md)
+
+Point to `anthropics/skills` from the relevant bundles instead of building
+equivalents: `docx` / `pptx` / `xlsx` / `pdf` from `docs` and `consigliere`
+(which today only *read* PDFs via `digest-source`), and `mcp-builder` from the
+bundles that ship `mcp/` templates. Document it in the bundle descriptions and
+the site.
+
+**Rationale:** These are maintained upstream and already well made. Rebuilding
+them would add maintenance without adding value; recommending them closes the
+"cannot produce Office files" gap at no cost.
+
+---
+
+### RM-201 — Interview → Managed Agent → scheduled deployment
+
+- **Priority:** 🟢 Low
+- **Effort:** high
+- **Status:** proposed
+- **Added:** 2026-11-29
+- **Research:** [anthropic-reference-repos](research/2026-11-29-anthropic-reference-repos.md)
+
+A flow that takes an `interview` output, scopes a v0 agent, launches it on
+Claude Managed Agents, grades runs against the interview's definition of done,
+and optionally puts it on a scheduled deployment. Reference:
+`anthropics/launch-your-agent` (an unmaintained reference implementation).
+
+**Rationale:** Worth having only if teams start building their own agents.
+Octopus already owns the interview and the definition of done, so the missing
+part is the launch-and-grade loop. Low priority until there is demand.
+
+---
+
+### RM-202 — Author hooks from natural-language intent
+
+- **Priority:** 🟢 Low
+- **Effort:** medium
+- **Status:** proposed
+- **Added:** 2026-11-29
+- **Research:** [anthropic-reference-repos](research/2026-11-29-anthropic-reference-repos.md)
+
+Let a team describe a rule ("warn when someone edits a migration that has
+already shipped") and get a project-local hook in the shape of the Octopus
+hooks, with an opt-out and a test, instead of hand-editing `hooks.json`.
+Reference: the `hookify` plugin.
+
+**Rationale:** Octopus ships a fixed set of hooks plus per-hook opt-out. Teams
+with repo-specific guardrails have no guided way to add their own, so those
+guardrails end up as CLAUDE.md prose that never fires.
+
+---
+
+### RM-203 — Behavioral-equivalence proof for migrations
+
+- **Priority:** 🟢 Low
+- **Effort:** medium
+- **Status:** proposed
+- **Added:** 2026-11-29
+- **Research:** [anthropic-reference-repos](research/2026-11-29-anthropic-reference-repos.md)
+
+When `refactor-deepen` (or a framework or version migration) changes structure,
+generate characterization tests against the old code first and require them to
+pass against the new code. Reference: the `code-modernization` plugin.
+
+**Rationale:** "Behaves like the old code" is the claim every migration makes
+and few prove. It fits the existing TDD and verification discipline and makes
+large refactors reviewable.
+
+---
+
+### RM-204 — Evaluate the low-stakes leftovers
+
+- **Priority:** 🟢 Low
+- **Effort:** low
+- **Status:** proposed
+- **Added:** 2026-11-29
+- **Research:** [anthropic-reference-repos](research/2026-11-29-anthropic-reference-repos.md)
+
+Decide, for each, whether to recommend it, absorb it, or reject it: the
+`ralph-loop` plugin (overlaps the native `/loop` and the `octopus control`
+runner), the playground's UI mods (`token-weather` overlaps `context-budget`;
+`blast-radius` may complement the review engine), and the `brand-guidelines` /
+`theme-factory` skills (relevant to the `growth` bundle's launch kits).
+
+**Rationale:** None of these justifies its own item yet, but leaving them
+unexamined means re-running this analysis later. One triage pass settles them.
+
+---
