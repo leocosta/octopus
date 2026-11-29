@@ -110,6 +110,25 @@ t_roadmap_gitignored() { grep -qxF '.octopus/status/' "$REPO/.gitignore"; }
 check "roadmap mode renders clusters and a Blocked strip" t_roadmap
 check "roadmap output dir is self-gitignored"            t_roadmap_gitignored
 
+t_link_out_replaced() {
+  local victim; victim="$(mktemp)"; FIXTURES+=("$victim"); echo "keep" >"$victim"
+  rm -f "$REPO/.octopus/status/roadmap.html"; ln -s "$victim" "$REPO/.octopus/status/roadmap.html"
+  sp --roadmap >/dev/null && [[ "$(cat "$victim")" == keep && ! -L "$REPO/.octopus/status/roadmap.html" ]]
+}
+t_link_dir_refused() {
+  local r elsewhere; r="$(mktemp -d)"; elsewhere="$(mktemp -d)"; FIXTURES+=("$r" "$elsewhere")
+  mkdir -p "$r/docs"; cp "$REPO/docs/roadmap.md" "$r/docs/"; ln -s "$elsewhere" "$r/.octopus"
+  ! ( cd "$r" && bash "$OCTOPUS_DIR/cli/octopus.sh" status-page --roadmap ) 2>/dev/null && [[ -z "$(ls -A "$elsewhere")" ]]
+}
+t_state_link_replaced() {
+  local victim; victim="$(mktemp)"; FIXTURES+=("$victim"); echo "keep" >"$victim"
+  rm -f "$PAGE"; ln -s "$victim" "$PAGE"
+  sp --project checkout-revamp >/dev/null; [[ "$(cat "$victim")" == keep ]]
+}
+check "a linked output file is replaced, not followed"  t_link_out_replaced
+check "a linked .octopus/ directory is refused"        t_link_dir_refused
+check "state mode never writes through a linked page"  t_state_link_replaced
+
 check "registered in commands.default" grep -q '^status-page|' "$OCTOPUS_DIR/cli/lib/commands.default"
 
 # --- skill + docs -----------------------------------------------------------

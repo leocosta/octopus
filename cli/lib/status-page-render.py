@@ -17,8 +17,10 @@ import base64
 import datetime
 import html
 import json
+import os
 import re
 import sys
+import tempfile
 
 STATE_SECTIONS = [
     "Status by workstream",
@@ -165,6 +167,8 @@ def now():
 
 
 def previous_items(path):
+    if os.path.islink(path):
+        return None
     try:
         with open(path, encoding="utf-8") as fh:
             m = EMBED_RE.search(fh.read())
@@ -186,8 +190,13 @@ def main():
     out, after = render_state(text, args.include_political_risk) if args.mode == "state" else render_roadmap(text)
 
     before = previous_items(args.out)
-    with open(args.out, "w", encoding="utf-8") as fh:
+    # Write beside the target and swap it in: a link at the output path is
+    # replaced, never followed.
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(args.out)), prefix=".status-page-")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(out)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, args.out)
 
     if before is None:
         print(f"created|-|{len(after)} items")

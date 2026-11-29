@@ -77,6 +77,34 @@ check "list --all: includes resolved incidents"     t_list_all
 check "--private: stored outside the repo"          t_private
 check "--private: listed from the private root"     t_private_list
 
+t_no_follow_timeline() {
+  local r out; r="$(new_repo)"; out="$(mktemp)"; FIXTURES+=("$out")
+  ( cd "$r" && bash "$OCTOPUS_DIR/cli/octopus.sh" incident new "Linked" --sev SEV3 >/dev/null )
+  local d; d="$(ls -d "$r"/docs/incidents/*/)"; rm "$d/timeline.md"; ln -s "$out" "$d/timeline.md"
+  ! ( cd "$r" && bash "$OCTOPUS_DIR/cli/octopus.sh" incident update "x" ) 2>/dev/null && [[ ! -s "$out" ]]
+}
+t_no_follow_postmortem() {
+  local r target; r="$(new_repo)"; target="$(mktemp -d)/created-elsewhere"; FIXTURES+=("$(dirname "$target")")
+  ( cd "$r" && bash "$OCTOPUS_DIR/cli/octopus.sh" incident new "Linked" --sev SEV3 >/dev/null )
+  ln -s "$target" "$(ls -d "$r"/docs/incidents/*/)postmortem.md"
+  ! ( cd "$r" && bash "$OCTOPUS_DIR/cli/octopus.sh" incident postmortem ) 2>/dev/null && [[ ! -e "$target" ]]
+}
+t_linked_docs_refused() {
+  local r elsewhere; r="$(new_repo)"; elsewhere="$(mktemp -d)"; FIXTURES+=("$elsewhere")
+  ln -s "$elsewhere" "$r/docs"
+  ! ( cd "$r" && bash "$OCTOPUS_DIR/cli/octopus.sh" incident new "Escape" --sev SEV3 ) 2>/dev/null && [[ -z "$(ls -A "$elsewhere")" ]]
+}
+t_linked_docs_resolve_refused() {
+  local r elsewhere; r="$(new_repo)"; elsewhere="$(mktemp -d)"; FIXTURES+=("$elsewhere")
+  mkdir -p "$elsewhere/incidents/2026-01-01-x"; printf 'status: open\n' >"$elsewhere/incidents/2026-01-01-x/meta.yml"
+  ln -s "$elsewhere" "$r/docs"
+  ! ( cd "$r" && bash "$OCTOPUS_DIR/cli/octopus.sh" incident update "x" ) 2>/dev/null && [[ ! -e "$elsewhere/incidents/2026-01-01-x/timeline.md" ]]
+}
+check "refuses a linked docs/ on create"   t_linked_docs_refused
+check "refuses a linked docs/ on update"   t_linked_docs_resolve_refused
+check "refuses to append through a linked timeline"   t_no_follow_timeline
+check "refuses to create a postmortem through a link" t_no_follow_postmortem
+
 check "registered in commands.default" grep -q '^incident|' "$OCTOPUS_DIR/cli/lib/commands.default"
 
 # --- skill + docs -----------------------------------------------------------

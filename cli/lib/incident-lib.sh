@@ -60,6 +60,26 @@ in_meta_set() {
     "$dir/meta.yml" >"$tmp" && mv "$tmp" "$dir/meta.yml"
 }
 
+# The incidents root must resolve inside the repo (or the private base with
+# --private): a link anywhere on the path — docs/, docs/incidents/ — is refused.
+in_guard_root() {
+  local root base
+  root="$(in_root)"
+  if [[ "${IN_PRIVATE:-0}" == 1 ]]; then base="$IN_PRIVATE_BASE"; else base="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; fi
+  python3 -I -c 'import os,sys; r,b=map(os.path.realpath,sys.argv[1:]); sys.exit(0 if r.startswith(b+os.sep) else 1)' "$root" "$base" \
+    || { echo "incident: refusing to use $root — it resolves outside $base" >&2; return 1; }
+}
+
+# Refuse an incident whose directory or record files are links: the record lives
+# in a tracked tree, and every write below must stay inside it.
+in_guard_record() {
+  local dir="$1" f
+  for f in "$dir" "$dir/meta.yml" "$dir/timeline.md" "$dir/postmortem.md"; do
+    [[ -L "$f" ]] && { echo "incident: refusing to write through a link: $f" >&2; return 1; }
+  done
+  return 0
+}
+
 # Refuse to touch a resolved incident (updates and closes need an open one).
 in_guard_open() {
   [[ "$(in_meta_get "$1" status)" != resolved ]] && return 0
@@ -72,13 +92,14 @@ in_append() { printf -- '- %s — %s\n' "$(in_now)" "$(in_clean "$2")" >>"$1/tim
 # (or, with $2=any, the most recent of any status — a postmortem follows a close).
 in_resolve() {
   local root id="${1:-}" any="${2:-}" d
+  in_guard_root || return 1
   root="$(in_root)"
   if [[ -n "$id" ]]; then
-    [[ "$id" != */* && "$id" != *..* && -d "$root/$id" ]] && { printf '%s' "$root/$id"; return 0; }
+    [[ "$id" != */* && "$id" != *..* && -d "$root/$id" ]] && in_guard_record "$root/$id" && { printf '%s' "$root/$id"; return 0; }
     echo "incident: no incident '$id' under $root" >&2; return 1
   fi
   while IFS= read -r d; do
-    [[ -n "$any" || "$(in_meta_get "$d" status)" != resolved ]] && { printf '%s' "$d"; return 0; }
+    [[ -n "$any" || "$(in_meta_get "$d" status)" != resolved ]] && { in_guard_record "$d" || return 1; printf '%s' "$d"; return 0; }
   done < <(in_dirs "$root")
   echo "incident: no $([[ -n "$any" ]] || echo "open ")incident under $root (pass --id)" >&2; return 1
 }
@@ -90,7 +111,9 @@ in_new() {
   [[ "$sev" =~ ^SEV[1-4]$ ]] || { echo "incident: --sev must be SEV1, SEV2, SEV3 or SEV4" >&2; return 1; }
   root="$(in_root)"; slug="$(in_slug "$title")"; base="$(date -u +%Y-%m-%d)-${slug:-incident}"; id="$base"
   while [[ -e "$root/$id" ]]; do id="$base-$n"; n=$((n + 1)); done
-  dir="$root/$id"; mkdir -p "$dir"
+  dir="$root/$id"
+  in_guard_root || return 1
+  mkdir -p "$dir"
   {
     echo "id: $id"
     echo "title: $(in_q "$title")"
@@ -154,7 +177,10 @@ body = open(timeline, encoding="utf-8").read()
 text = text.replace("{{TIMELINE}}", "\n".join(l for l in body.splitlines() if l.startswith("- ")))
 for key, value in zip(pairs[::2], pairs[1::2]):
     text = text.replace("{{" + key + "}}", value)
-open(dst, "w", encoding="utf-8").write(text)
+import os
+fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o644)
+with os.fdopen(fd, "w", encoding="utf-8") as fh:
+    fh.write(text)
 ' "$IN_TEMPLATE" "$pm" "$dir/timeline.md" \
     TITLE "$(in_meta_get "$dir" title)" ID "$(basename "$dir")" SEV "$(in_meta_get "$dir" severity)" \
     OPENED "$opened" RESOLVED "$resolved" DURATION "$(in_duration "$opened" "$resolved")" \

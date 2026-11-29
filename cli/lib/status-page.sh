@@ -57,6 +57,9 @@ if [[ "$SP_MODE" == roadmap ]]; then
   src="docs/roadmap.md"
   [[ -f "$src" ]] || { echo "status-page: no docs/roadmap.md in $(pwd)" >&2; exit 1; }
   if [[ -z "$SP_OUT" ]]; then
+    if [[ -L .octopus || -L .octopus/status ]]; then
+      echo "status-page: refusing to write through a link under .octopus/" >&2; exit 1
+    fi
     mkdir -p .octopus/status; octopus_gitignore_guard ".octopus/status/" status-page
     SP_OUT=".octopus/status/roadmap.html"
   fi
