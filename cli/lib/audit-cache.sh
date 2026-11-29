@@ -149,15 +149,6 @@ audit_cache_write() {
 # _audit_cache_gitignore_guard
 # Ensures .octopus/cache/ is ignored. Warns but never aborts.
 # ---------------------------------------------------------------------------
-_audit_cache_gitignore_guard() {
-  local ignore=".gitignore" entry=".octopus/cache/"
-
-  if [[ -f "$ignore" ]] && grep -qF "$entry" "$ignore"; then
-    return 0
-  fi
-
-  if ! printf '%s\n' "$entry" >> "$ignore" 2>/dev/null; then
-    echo "audit-cache: could not write $ignore — add '$entry' manually" >&2
-  fi
-  return 0
-}
+# shellcheck source=./gitignore-guard.sh
+source "$(dirname "${BASH_SOURCE[0]}")/gitignore-guard.sh"
+_audit_cache_gitignore_guard() { octopus_gitignore_guard ".octopus/cache/" audit-cache; }

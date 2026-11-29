@@ -32,13 +32,9 @@ _review_session_usage() {
   echo "       octopus.sh review-session score [--json]"
 }
 
-_review_session_gitignore_guard() {
-  local ignore=".gitignore" entry=".octopus/reviews/"
-  [[ -f "$ignore" ]] && grep -qF "$entry" "$ignore" && return 0
-  printf '%s\n' "$entry" >> "$ignore" 2>/dev/null || \
-    echo "review-session: could not write $ignore — add '$entry' manually" >&2
-  return 0
-}
+# shellcheck source=./gitignore-guard.sh
+source "$REVIEW_SESSION_LIB_DIR/gitignore-guard.sh"
+_review_session_gitignore_guard() { octopus_gitignore_guard ".octopus/reviews/" review-session; }
 
 # ---------------------------------------------------------------------------
 # _review_session_resolve_file <id|latest>
