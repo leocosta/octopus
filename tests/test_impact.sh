@@ -101,6 +101,9 @@ check "narration runs on the cheap tier"         grep -q '^model: haiku$' "$SKIL
 check "skill drives the octopus impact core"     grep -q 'octopus impact' "$SKILL"
 check "skill states metadata-only privacy"       grep -qi 'metadata only' "$SKILL"
 check "registered in tech-lead bundle"           grep -qx ' *- impact-report.*' "$OCTOPUS_DIR/bundles/tech-lead.yml"
+check "slash command exists"               test -f "$OCTOPUS_DIR/commands/impact-report.md"
+check "slash command delegates to the skill" grep -q 'skills/impact-report/SKILL.md' "$OCTOPUS_DIR/commands/impact-report.md"
+check "listed in the site commands index"  grep -q '/octopus:impact-report' "$OCTOPUS_DIR/docs/site/commands/index.mdx"
 check "site doc (EN) exists"                     test -f "$OCTOPUS_DIR/docs/site/skills/impact-report.mdx"
 check "site doc (pt-br) exists"                  test -f "$OCTOPUS_DIR/docs/site/pt-br/skills/impact-report.mdx"
 

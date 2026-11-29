@@ -119,6 +119,9 @@ check "hands the fix to debug"                   grep -q 'octopus:debug' "$SKILL
 check "routes non-obvious causes to knowledge/"  grep -q 'knowledge/' "$SKILL"
 check "postmortem template exists"               test -f "$OCTOPUS_DIR/skills/incident-response/templates/postmortem.md"
 check "registered in tech-lead bundle"           grep -qx ' *- incident-response.*' "$OCTOPUS_DIR/bundles/tech-lead.yml"
+check "slash command exists"               test -f "$OCTOPUS_DIR/commands/incident-response.md"
+check "slash command delegates to the skill" grep -q 'skills/incident-response/SKILL.md' "$OCTOPUS_DIR/commands/incident-response.md"
+check "listed in the site commands index"  grep -q '/octopus:incident-response' "$OCTOPUS_DIR/docs/site/commands/index.mdx"
 check "site doc (EN) exists"                     test -f "$OCTOPUS_DIR/docs/site/skills/incident-response.mdx"
 check "site doc (pt-br) exists"                  test -f "$OCTOPUS_DIR/docs/site/pt-br/skills/incident-response.mdx"
 
