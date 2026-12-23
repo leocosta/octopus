@@ -30,10 +30,12 @@ The skill applies five practices in order:
    Skip TDD only for changes with no testable behavior (renames, config
    tweaks, doc edits) — but still split those into logical commits.
 
-2. **Plan-before-code gate** — for tasks touching more than two files,
-   introducing a new concept, or with more than one viable approach:
+2. **Plan-before-code gate** — when viable approaches lead to different
+   results, or the change is hard to undo or touches a public contract,
+   stored data, auth, or money:
    present a short plan (files changed, approach, trade-offs,
-   acceptance check) and wait for approval before editing code. For
+   acceptance check) and wait for approval before editing code.
+   Otherwise, state the intent and proceed. For
    larger work, escalate to `/octopus:doc-spec`.
 
 3. **Verification-before-completion** — before declaring any work

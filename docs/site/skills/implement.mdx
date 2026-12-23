@@ -16,11 +16,11 @@ disciplined implementation from "just write the code".
    implementation, then refactor, then commit. The discipline isn't
    about test coverage as a metric — it's about forcing the
    interface design decision to happen before the implementation.
-2. **Plan-before-code gate.** On any non-trivial task (more than
-   one file, more than ~50 lines, any architecture decision), the
-   agent presents a short plan and waits for approval before
-   editing. The cost of writing the plan is much smaller than the
-   cost of editing in the wrong direction.
+2. **Plan-before-code gate.** When the approach is still open, or the
+   change is hard to undo, the agent presents a short plan and waits
+   for approval before editing. Otherwise it says what it will do and
+   proceeds. An approval stop is worth its cost only when the answer
+   could change what gets built, so file count doesn't trigger one.
 3. **Verification-before-completion.** Run the project's tests,
    typechecker, and formatter before declaring work complete.
    Include the output in the reply — evidence before assertions.

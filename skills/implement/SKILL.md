@@ -81,20 +81,20 @@ pass — but still split logically (rename commit / config commit
 
 ### 2. Plan-before-code gate
 
-For non-trivial tasks — any one of:
+Present a short plan and wait for the user's approval before editing
+code when any one of these holds:
 
-- touches more than 2 files
-- introduces a new concept (new service, new bundle, new skill)
-- has more than one viable approach
+- viable approaches differ materially and the request settles none
+- the change is hard to undo, or alters a public contract, stored
+  data, auth, or money handling
+- the user asks for a plan first
 
-…present a short plan and wait for the user's approval before
-editing code. The plan covers: what files change, the approach,
+The plan covers: what files change, the approach,
 trade-offs considered, and an acceptance check. For larger work,
 escalate to `/octopus:doc-spec` and let `doc-lifecycle` drive.
 
-For genuinely trivial changes (single-file fix, single-line
-config), proceed without a plan but still declare the intent in
-one sentence before editing.
+Otherwise, state the intent in a sentence or two and proceed. File
+count is not a reason to stop, nor is an already approved approach.
 
 ### 3. Verification-before-completion
 
