@@ -8,6 +8,7 @@ from pathlib import Path
 
 import yaml
 
+from .models import DEFAULT_MODEL
 from .process_manager import ProcessManager
 from .queue import TaskQueue
 
@@ -154,7 +155,7 @@ class PipelineRunner:
 
     def run(self) -> bool:
         """Drive the pipeline to completion. Returns True if all tasks succeeded."""
-        model = self._meta.get("model", "claude-sonnet-4-6")
+        model = self._meta.get("model", DEFAULT_MODEL)
         pipeline_start = time.time()
         task_started: dict[str, float] = {}
 
@@ -234,7 +235,7 @@ class PipelineRunner:
         if not review_skill:
             return True
 
-        model = self._meta.get("model", "claude-sonnet-4-6")
+        model = self._meta.get("model", DEFAULT_MODEL)
         cmd = review_skill if ":" in review_skill else f"octopus:{review_skill}"
         prompt = f"/{cmd}"
         self.pm.launch(role="reviewer", prompt=prompt, model=model, isolate=False)

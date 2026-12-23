@@ -5,6 +5,7 @@ import sys
 import time
 from pathlib import Path
 
+from .models import DEFAULT_MODEL
 from .process_manager import ProcessManager
 
 _SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
@@ -194,7 +195,7 @@ def main() -> None:
     p.add_argument("--reply", default=None, metavar="TEXT",
                    help="Reply to an existing session instead of starting a new task")
     p.add_argument("--skill", default=None, help="Octopus skill to invoke")
-    p.add_argument("--model", default="claude-sonnet-4-6")
+    p.add_argument("--model", default=DEFAULT_MODEL)
     p.add_argument("--dry-run", action="store_true")
     args = p.parse_args()
 

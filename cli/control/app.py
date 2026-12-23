@@ -13,6 +13,7 @@ from textual.suggester import SuggestFromList
 from textual.widgets import DataTable, Footer, Header, Input, Label, ListItem, ListView, RichLog
 
 import yaml as _yaml
+from .models import DEFAULT_MODEL
 from .pipeline import _SYSTEM_AGENT
 from .pipeline_builder import PipelineBuilder, PipelineBuilderModel
 from .process_manager import ProcessManager
@@ -28,22 +29,14 @@ _EXCLUDED_AGENTS = {"dream"}
 
 _SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 _STATUS_LABEL = {"queued": "○", "running": "●", "done": "✓", "failed": "✗"}
-_DEFAULT_MODEL = "claude-sonnet-4-6"
-_MODEL_ALIASES = {
-    "opus": "claude-opus-4-8",
-    "sonnet": "claude-sonnet-4-6",
-    "haiku": "claude-haiku-4-5-20251001",
-}
 
 
 def _extract_model(text: str) -> tuple[str, str]:
-    """Strip --model <name> from text. Returns (cleaned_text, model_id)."""
+    """Strip --model <name> from text. Returns (cleaned_text, model)."""
     m = _re.search(r'\s*--model\s+(\S+)', text)
     if not m:
-        return text, _DEFAULT_MODEL
-    raw = m.group(1)
-    model = _MODEL_ALIASES.get(raw, raw)
-    return text[:m.start()] + text[m.end():], model
+        return text, DEFAULT_MODEL
+    return text[:m.start()] + text[m.end():], m.group(1)
 
 
 class OctopusControl(App):
@@ -222,7 +215,7 @@ class OctopusControl(App):
         self.queue.enqueue(
             role=entry.get("role", "agent"),
             skill=entry.get("skill"),
-            model=entry.get("model", "claude-sonnet-4-6"),
+            model=entry.get("model", DEFAULT_MODEL),
             prompt=entry.get("prompt", ""),
         )
         self.call_from_thread(self._refresh_queue)
@@ -436,7 +429,7 @@ class OctopusControl(App):
             self.queue.enqueue(
                 role=task["agent"],
                 skill=None,
-                model=_DEFAULT_MODEL,
+                model=DEFAULT_MODEL,
                 prompt=task.get("prompt", ""),
             )
         self.notify(f"Pipeline queued ({len(tasks)} steps) — saved to {pipeline_path.name}")

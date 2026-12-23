@@ -170,7 +170,7 @@ targeted fix. Token cost is proportional to the diff of the offending files
 only; it is zero when nothing regresses.
 
 The harness's low-cost model is resolved as:
-- **Claude Code**: `claude-haiku-4-5` (or the current Haiku-tier release)
+- **Claude Code**: the `haiku` alias
 - **Other harnesses**: the `OCTOPUS_LOW_COST_MODEL` env var if set, else the
   harness default
 

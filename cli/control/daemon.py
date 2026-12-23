@@ -7,6 +7,7 @@ import sys
 import time
 from pathlib import Path
 
+from .models import DEFAULT_MODEL
 from .process_manager import ProcessManager
 from .queue import TaskQueue
 from .scheduler import Scheduler
@@ -35,7 +36,7 @@ def run(octopus_dir: Path) -> None:
         on_fire=lambda entry: queue.enqueue(
             role=entry["role"],
             skill=entry.get("skill"),
-            model=entry.get("model", "claude-sonnet-4-6"),
+            model=entry.get("model", DEFAULT_MODEL),
             prompt=entry.get("skill") or "",
         ),
     )
