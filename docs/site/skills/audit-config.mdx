@@ -33,11 +33,12 @@ failure modes are different:
 These are different from "is the code correct?" and need their
 own audit lens.
 
-## The five checks
+## The six checks
 
-1. **Model-specific assumptions.** Grep for "Claude 3", "Opus 3",
-   "Sonnet 3.5" and similar version references in rules / skills /
-   hooks. Flag for review unless explicitly intentional.
+1. **Model-specific assumptions.** Grep for any versioned model name
+   in the configuration and in code that chooses a model. Suggests a
+   tier alias (`opus`, `sonnet`, `haiku`) where one is accepted, and
+   skips pins that state their reason.
 2. **Stale date references.** Dates older than 9 months without a
    successor reference (a follow-up date or a "completed" marker).
    The threshold of 9 months matches the typical model-family
@@ -54,6 +55,11 @@ own audit lens.
    example is the `docs/superpowers/plans/` → `docs/plans/`
    migration in v1.49.x — anything still pointing at the old path
    is dead.
+6. **Instructions written for older models.** Pressure words,
+   "think step by step" prompts, approval stops triggered by file
+   count, and instruction files that disagree. Newer models follow
+   instructions more literally, so old reinforcement can over-steer.
+   Flagged for review; change one only when you confirm the behavior.
 
 ## Cadence
 

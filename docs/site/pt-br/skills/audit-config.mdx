@@ -3,7 +3,7 @@ title: audit-config
 description: Auditoria trimestral de frescor da superfície de configuração do agent — premissas sobre modelo, datas obsoletas, phantom skills, hooks travados em mudanças de família de modelo, caminhos depreciados.
 sidebar:
   order: 9
-source_hash: "sha256:60f4fa3d669553e169b2644aac33672a4e07d4b4c43788442ec167663ecbdcfb"
+source_hash: "sha256:3f936e441ef14c78bd3cbdc41bf24f084fbdbe70ade2907e95b3c21aa75d9436"
 needs_retranslation: false
 ---
 
@@ -37,12 +37,12 @@ modos de falha são diferentes:
 Esses pontos são diferentes de "o código está correto?" e precisam
 da sua própria lente de auditoria.
 
-## As cinco verificações
+## As seis verificações
 
-1. **Premissas específicas de modelo.** Faz grep por "Claude 3",
-   "Opus 3", "Sonnet 3.5" e referências de versão similares em
-   rules / skills / hooks. Sinaliza para revisão, a menos que seja
-   explicitamente intencional.
+1. **Premissas específicas de modelo.** Faz grep por qualquer nome
+   de modelo com versão na configuração e no código que escolhe um
+   modelo. Sugere um alias de tier (`opus`, `sonnet`, `haiku`) onde
+   ele é aceito e ignora pins que explicam o motivo.
 2. **Referências de datas obsoletas.** Datas com mais de 9 meses
    sem uma referência sucessora (uma data de follow-up ou um marker
    de "completed"). O limite de 9 meses casa com o turnover típico
@@ -60,6 +60,12 @@ da sua própria lente de auditoria.
    exemplo canônico é a migração `docs/superpowers/plans/` →
    `docs/plans/` na v1.49.x — qualquer coisa ainda apontando para
    o caminho antigo está morta.
+6. **Instruções escritas para modelos antigos.** Palavras de
+   pressão, prompts do tipo "think step by step", paradas para
+   aprovação disparadas pela quantidade de arquivos e arquivos de
+   instrução que se contradizem. Modelos novos seguem instruções de
+   forma mais literal, então reforços antigos podem atrapalhar.
+   Sinalizado para revisão; mude só quando confirmar o comportamento.
 
 ## Cadência
 

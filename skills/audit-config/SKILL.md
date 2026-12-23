@@ -5,7 +5,7 @@ description: >
   Pre-merge audit of the Octopus configuration surface (rules/, skills/,
   hooks/, commands/, bundles/): model-specific assumptions, stale dates,
   skills with no triggers, hooks untouched since the last model-family change,
-  commands referencing deprecated paths. Severity-tiered report
+  commands referencing deprecated paths, instructions written for older models. Severity-tiered report
   (block/warn/info) like audit-all. Quality bundle.
 triggers:
   paths: ["rules/**/*.md", "skills/**/SKILL.md", "hooks/**/*.sh", "commands/**/*.md", "bundles/**/*.yml"]
@@ -37,7 +37,7 @@ Engage when:
 
 - Quarterly / semestral configuration review (the article's 3–6 month
   cadence)
-- After a major model-family change (Sonnet → Opus, Opus 4.6 → 4.7) —
+- After a major model-family change (Sonnet → Opus, or a new version of the same tier) —
   rules calibrated for the prior family may now under- or over-shoot
 - Performance plateaus after a model upgrade — the rules may be
   constraining the new model's capabilities
@@ -63,19 +63,31 @@ Walk these directories and list every file:
 - `hooks/**/*.sh` and `hooks/hooks.json`
 - `commands/**/*.md`
 - `bundles/**/*.yml`
+- Agent instruction files and templates: `CLAUDE.md`, `AGENTS.md`,
+  `GEMINI.md`, `agents/**/*.md`
+- For Check 1 only: code and settings that choose a model, such as
+  `cli/`, `scripts/`, and `.claude/settings.json`
 
 Capture for each: path, last-modified date (via `git log -1 --format=%cd
 -- <path>`), line count.
 
-### Step 2 — Run the five checks
+### Step 2 — Run the six checks
 
 For each file, run the applicable checks. Severity guidance below.
 
 **Check 1 — Model-specific assumptions** (severity: ⚠ warn)
 
-Grep for: `Opus 3`, `Claude 3.5`, `Claude 3 Opus`, `gpt-4`, `Sonnet 3`,
-explicit version pins to old families. Flag with the file path, the
-line, and the model named.
+Grep for any versioned model name, not a fixed list of old ones, so the
+check does not itself go stale:
+
+```bash
+grep -rnIE 'claude-[a-z0-9]+-[0-9]|(Claude|Opus|Sonnet|Haiku|Fable) [0-9]|gpt-[0-9]|gemini-[0-9]' <paths>
+```
+
+Flag with the file path, the line, and the model named. Where the
+consumer accepts a tier alias (`opus`, `sonnet`, `haiku`), suggest the
+alias. Skip a pin that says why it is pinned, and test fixtures or
+historical documents that only record a version.
 
 **Check 2 — Stale date references** (severity: ℹ info, ⚠ warn after 9
 months)
@@ -113,6 +125,23 @@ references a path the user explicitly removed.
 
 This check catches problems like the `docs/superpowers/plans/`
 cleanup pattern that surfaced in the v1.49.x series.
+
+**Check 6 — Instructions written for older models** (severity: ℹ info)
+
+Newer models follow instructions more literally, so reinforcement added
+for an older one can now over-steer. Look for:
+
+- Emphasis used as pressure: `MUST`, `NEVER`, `ALWAYS`, `CRITICAL`,
+  `IMPORTANT` on ordinary guidance
+- Thinking prompts: "think step by step", "think hard", "think carefully"
+- Approval stops triggered by size alone, such as a file count
+- Style rules that drop grammar for brevity
+- Two instruction files that disagree on the same point
+
+Quote the line and say which behavior it may cause. Do not flag security
+rules, hard gates, severity labels, or strings that tests or tools match
+on. This is a prompt to review: change an instruction only when the
+behavior is confirmed, and keep what still works.
 
 ### Step 3 — Produce the report
 
@@ -155,6 +184,8 @@ Next steps:
 - ⛔ commands → update or remove the referenced paths in the affected
   commands
 - ⚠ rules → either update the model name or remove the version pin
+- ℹ instructions → confirm the behavior first; on Claude Code,
+  `/claude-api prompt-audit` runs a deeper review
 - ℹ hooks → manual review; if still relevant, touch the file with a
   comment dated today to clear the heuristic
 ```
@@ -167,6 +198,8 @@ Never auto-fix. Configuration is load-bearing; the user decides.
 - Treating Check 4 (untouched hooks) as a defect — it is a heuristic
   prompt for review, not a violation
 - Producing the report without severities — a flat list is unusable
+- Rewriting instructions because they are old — age is a reason to look,
+  not a reason to change
 - Running on every edit — the `triggers:` field handles selective
   engagement; do not invoke globally
 - Flagging dates that have a "successor" comment naming a later

@@ -23,11 +23,12 @@ deliberada.
 
 ## Como resolve
 
-O comando executa cinco checks em todos os arquivos de `rules/`, `skills/`,
+O comando executa seis checks em todos os arquivos de `rules/`, `skills/`,
 `hooks/`, `commands/` e `bundles/`:
 
-1. **Premissas específicas de modelo** — grep por pins de versão a famílias
-   antigas (ex.: `Opus 3`, `Claude 3.5`). Severidade: warn.
+1. **Premissas específicas de modelo** — grep por qualquer nome de modelo com
+   versão, inclusive no código que escolhe um modelo, e sugestão de alias de
+   tier onde ele é aceito. Severidade: warn.
 2. **Datas obsoletas** — encontra padrões de data e sinaliza os com mais de 9
    meses sem comentário sucessor. Severidade: info / warn.
 3. **Skills fantasmas** — skills sem campo `triggers:` e sem dica de roteamento
@@ -37,6 +38,9 @@ O comando executa cinco checks em todos os arquivos de `rules/`, `skills/`,
    Severidade: info.
 5. **Commands com caminhos depreciados** — caminhos que não existem mais no disco
    (warn) ou que estão no gitignore (block). Severidade: warn / block.
+6. **Instruções escritas para modelos antigos** — palavras de pressão, prompts do
+   tipo "think step by step", paradas para aprovação baseadas em tamanho e
+   arquivos de instrução em conflito. Severidade: info.
 
 O relatório é **somente leitura**. Ele sugere próximos passos, mas nunca edita
 arquivos de configuração. Os fixes são aplicados como commits separados, pelo

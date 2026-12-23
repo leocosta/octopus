@@ -21,9 +21,9 @@ model-family change.
 ## Instructions
 
 Invoke the `audit-config` skill (`skills/audit-config/SKILL.md`). The
-skill owns the inventory step, the five checks (model-specific
+skill owns the inventory step, the six checks (model-specific
 assumptions, stale dates, phantom skills, untouched hooks, deprecated
-paths), the severity tiering (`⛔ block` / `⚠ warn` / `ℹ info`), and
+paths, instructions written for older models), the severity tiering (`⛔ block` / `⚠ warn` / `ℹ info`), and
 the read-only "suggest next step, do not act" rule — do not
 reinterpret here.
 
