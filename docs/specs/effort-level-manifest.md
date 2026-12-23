@@ -12,13 +12,13 @@
 
 ## Problem Statement
 
-Claude Code supports an `effortLevel` setting (`low | medium | high | max`) that controls the reasoning depth for every response. Currently, Octopus has no way to persist this value across sessions — developers either forget to set it or set it inconsistently. There is no project-level default.
+Claude Code supports an `effortLevel` setting (`low | medium | high | xhigh | max`) that controls the reasoning depth for every response. Currently, Octopus has no way to persist this value across sessions — developers either forget to set it or set it inconsistently. There is no project-level default.
 
 Boris Cherny (tips 17 and 34) recommends using `high` for all standard work and `max` for hard debugging and architecture decisions. Without manifest support, each developer must remember to set this manually per session.
 
 ## Goals
 
-1. New `effortLevel: low | medium | high | max` field in `.octopus.yml`
+1. New `effortLevel: low | medium | high | xhigh | max` field in `.octopus.yml`
 2. `setup.sh` reads the field and injects `"effortLevel": "<value>"` into `settings.json` during setup
 3. Only the Claude agent receives this field — it is the only agent with a `settings_json` delivery method that uses this key
 4. Invalid values are rejected with a clear error message
@@ -43,7 +43,7 @@ Add parsing of the `effortLevel:` field in `parse_octopus_yml()` and a new `deli
 effortLevel: high
 ```
 
-Valid values: `low | medium | high | max`
+Valid values: `low | medium | high | xhigh | max`
 
 **Variable in `setup.sh`** (to be added alongside the other `declare` statements):
 

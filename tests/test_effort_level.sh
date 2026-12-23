@@ -82,6 +82,17 @@ assert data.get('effortLevel') == 'high', f'Expected high (overwrite), got {data
 print('PASS: test_effort_level_overwrite')
 " || { echo "FAIL: test_effort_level_overwrite"; exit 1; }
 
+# --- test_effort_level_xhigh ---
+reset_vars
+base_settings
+
+OCTOPUS_EFFORT_LEVEL="xhigh"
+deliver_effort_level "claude"
+
+grep -q '"effortLevel": "xhigh"' "$TMPDIR/.claude/settings.json" \
+  || { echo "FAIL: test_effort_level_xhigh"; exit 1; }
+echo "PASS: test_effort_level_xhigh"
+
 # --- test_effort_level_invalid ---
 reset_vars
 base_settings

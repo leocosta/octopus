@@ -85,7 +85,7 @@ declare -A OCTOPUS_KNOWLEDGE_ROLES=()   # key=role, value=comma-separated module
 declare -a OCTOPUS_PERMISSIONS_ALLOW=()
 declare -a OCTOPUS_PERMISSIONS_DENY=()
 OCTOPUS_PERMISSIONS_MODE=""             # "explicit" | "defaults" | ""
-OCTOPUS_EFFORT_LEVEL=""                 # "low" | "medium" | "high" | "max"
+OCTOPUS_EFFORT_LEVEL=""                 # "low" | "medium" | "high" | "xhigh" | "max"
 OCTOPUS_LANGUAGE_DOCS=""    # language for specs/ADRs/RFCs/README (empty = auto-detect)
 OCTOPUS_LANGUAGE_CODE=""    # language for code comments, commit messages, PR descriptions (empty = auto-detect)
 OCTOPUS_LANGUAGE_UI=""      # language for UI/user-facing content (empty = auto-detect)
@@ -1826,7 +1826,7 @@ import json, sys
 
 settings_path, effort_level = sys.argv[1], sys.argv[2]
 
-valid = {"low", "medium", "high", "max"}
+valid = {"low", "medium", "high", "xhigh", "max"}
 if effort_level not in valid:
     print(f"ERROR: Invalid effortLevel '{effort_level}'. Valid values: {sorted(valid)}", file=sys.stderr)
     sys.exit(1)
