@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.104.1] - 2026-12-24
+
+🐛 **The control CLI follows the current models.** `octopus control`, `ask` and the pipeline had model versions written into the code, so agents kept starting on an older Sonnet after newer ones shipped. They now pass tier aliases (`opus`, `sonnet`, `haiku`) straight to `claude --model`, and full model IDs still work when you need to pin one. The default stays on the Sonnet tier. (#253)
+
+🐛 **`effortLevel: xhigh` is accepted.** `octopus setup` now takes `xhigh` as a valid value in `.octopus.yml`. (#253)
+
+🐛 **Plan approval is asked for when it matters.** `implement` and the generated agent instructions used to stop for approval based on how many files a task touched. They now stop when the approach is open, when the change is hard to undo or sensitive, or when you ask for a plan. (#253)
+
+🐛 **`audit-config` catches more model drift.** The model check now matches any versioned model and also covers code that chooses one. A new info-level check points out instructions that were written for older models. (#253)
+
+📝 The site gains EN and pt-BR command pages for `standup`, `status-page`, `incident-response` and `impact-report`. (#252)
+
+**Upgrade note:** run `octopus setup` in each repo to pick up the new plan-approval guidance.
+
 ## [1.104.0] - 2026-11-29
 
 ✨ **Four leadership tools that work in every assistant.** `standup`, `status-page`, `incident-response` and `impact-report` each run as a plain `octopus <cmd>` shell command, with a thin skill and a `/octopus:<name>` slash command on top. Claude Code, Codex, Copilot, Gemini and OpenCode all get the same output. The Claude Code plugins that inspired them reach only one assistant, and `project-artifact` also needs a claude.ai login. Every command reports a source it cannot read as `unavailable:<reason>` and never as zero. (#251)
