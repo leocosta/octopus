@@ -22,11 +22,12 @@ address it deliberately.
 
 ## How it works
 
-The command runs five checks across every file in `rules/`, `skills/`,
+The command runs six checks across every file in `rules/`, `skills/`,
 `hooks/`, `commands/`, and `bundles/`:
 
-1. **Model-specific assumptions** — greps for version pins to older model
-   families (e.g. `Opus 3`, `Claude 3.5`). Severity: warn.
+1. **Model-specific assumptions** — greps for any versioned model name,
+   including in code that chooses a model, and suggests a tier alias where
+   one is accepted. Severity: warn.
 2. **Stale date references** — finds date patterns and flags those older than
    9 months without a successor comment. Severity: info / warn.
 3. **Phantom skills** — skills with no `triggers:` field and no routing cue in
@@ -36,6 +37,9 @@ The command runs five checks across every file in `rules/`, `skills/`,
    than 6 months. Severity: info.
 5. **Commands referencing deprecated paths** — paths that no longer exist on
    disk (warn) or are gitignored (block). Severity: warn / block.
+6. **Instructions written for older models** — pressure words, "think step by
+   step" prompts, size-based approval stops, and conflicting instruction files.
+   Severity: info.
 
 The report is **read-only**. It suggests next steps but never edits
 configuration files. Fixes are applied as separate commits, by the user.

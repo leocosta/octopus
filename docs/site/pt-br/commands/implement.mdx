@@ -33,11 +33,11 @@ A skill aplica cinco práticas em ordem:
    mudanças sem comportamento testável (renames, ajustes de config,
    edições de doc) — mas ainda dividir essas em commits lógicos.
 
-2. **Gate plan-before-code** — pra tarefas que tocam mais de dois
-   arquivos, introduzem um novo conceito ou têm mais de uma abordagem
-   viável: apresentar um plano curto (arquivos que mudam, abordagem,
+2. **Gate plan-before-code** — quando abordagens viáveis levam a
+   resultados diferentes, ou a mudança é difícil de desfazer ou mexe em
+   contrato público, dados armazenados, auth ou dinheiro: apresentar um plano curto (arquivos que mudam, abordagem,
    trade-offs, acceptance check) e aguardar aprovação antes de editar
-   código. Pra trabalho maior, escalar pra `/octopus:doc-spec`.
+   código. Caso contrário, declarar a intenção e seguir. Pra trabalho maior, escalar pra `/octopus:doc-spec`.
 
 3. **Verification-before-completion** — antes de declarar qualquer
    trabalho pronto, rodar o comando de verificação relevante e incluir

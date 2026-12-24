@@ -10,14 +10,13 @@ guidelines improve over time.
 
 ### Plan Before Complex Tasks
 
-For any non-trivial task (new feature, refactor, architectural change),
-think step by step and write a plan before writing code. Present the plan
-and wait for approval before proceeding.
+Say in a sentence or two what you will do, then do it. First present a plan and wait
+for approval only when:
+- Viable approaches differ materially and the request doesn't settle which
+- The change is hard to undo, or alters a public contract, stored data, auth, or money
+- The user asks for a plan or how best to approach something
 
-Write a plan when:
-- The task involves more than 2 files
-- You are not sure about the approach
-- The user says "think about this" or "what is the best way to..."
+File count is not a reason to stop, nor is an approach the user already approved.
 
 ---
 

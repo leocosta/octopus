@@ -8,7 +8,8 @@ The skill codifies five universal practices:
 1. **TDD loop** — write the failing test first, then the minimal
    implementation, then refactor, then commit.
 2. **Plan-before-code gate** — present a short plan and wait for
-   approval before editing code on non-trivial tasks.
+   approval when the approach is open or the change is hard to undo;
+   otherwise state the intent and proceed.
 3. **Verification-before-completion** — run the project's tests /
    typecheck / format before declaring work complete, and include
    the output in the reply.

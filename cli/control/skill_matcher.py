@@ -2,12 +2,6 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-MODEL_ALIASES = {
-    "opus": "claude-opus-4-8",
-    "sonnet": "claude-sonnet-4-6",
-    "haiku": "claude-haiku-4-5-20251001",
-}
-
 
 @dataclass
 class MatchResult:
@@ -39,11 +33,8 @@ class SkillMatcher:
 
     def _resolve_model(self, flag: str | None, skill: str | None, role_model: str) -> str:
         if flag:
-            return MODEL_ALIASES.get(flag, flag)
-        if skill and self._catalog.get(skill, {}).get("model"):
-            m = self._catalog[skill]["model"]
-            return MODEL_ALIASES.get(m, m)
-        return MODEL_ALIASES.get(role_model, role_model)
+            return flag
+        return self._catalog.get(skill, {}).get("model") or role_model
 
     def resolve(self, text: str, role_model: str) -> MatchResult:
         text = text.strip()

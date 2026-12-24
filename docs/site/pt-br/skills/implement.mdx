@@ -3,7 +3,7 @@ title: implement
 description: O workflow de implementação do Octopus — loop de TDD, gate de plan-before-code, verification-before-completion, passe de simplify, cadência de commits. Ativo por padrão em toda tarefa de código.
 sidebar:
   order: 2
-source_hash: "sha256:da1eec0ac594b1081f2b1a0ecc7b707377bd1b4f72f01809ccbd07348ef7ad9e"
+source_hash: "sha256:820b3e9f182640769064771809e60691c727ab1eed329cc3b34b23f2df4e3ba7"
 needs_retranslation: false
 ---
 
@@ -19,11 +19,12 @@ separam uma implementação disciplinada de "só escrever o código".
    disciplina não é sobre cobertura de testes como métrica — é
    sobre forçar a decisão de design da interface a acontecer antes
    da implementação.
-2. **Gate de plan-before-code.** Em qualquer tarefa não trivial
-   (mais de um arquivo, mais de ~50 linhas, qualquer decisão de
-   arquitetura), o agent apresenta um plan curto e espera
-   aprovação antes de editar. O custo de escrever o plan é muito
-   menor do que o custo de editar na direção errada.
+2. **Gate de plan-before-code.** Quando a abordagem ainda está em
+   aberto, ou a mudança é difícil de desfazer, o agent apresenta um
+   plan curto e espera aprovação antes de editar. Caso contrário,
+   diz o que vai fazer e segue. Parar para aprovação só compensa
+   quando a resposta pode mudar o que será construído, então a
+   quantidade de arquivos não dispara o gate.
 3. **Verification-before-completion.** Rode os testes, o
    typechecker e o formatter do projeto antes de declarar o
    trabalho concluído. Inclua a saída na resposta — evidência

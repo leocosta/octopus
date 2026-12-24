@@ -62,7 +62,7 @@ from cli.control.skill_matcher import SkillMatcher
 
 MOCK = {"audit-security": {"keywords": ["auth", "jwt"], "model": None}}
 m = SkillMatcher(skills_dir=None, _mock=MOCK)
-r = m.resolve("check jwt tokens", role_model="claude-sonnet-4-6")
+r = m.resolve("check jwt tokens", role_model="sonnet")
 assert r.needs_confirm is True, f"expected needs_confirm=True, got {r}"
 print("PASS: NL single match sets needs_confirm")
 PYEOF

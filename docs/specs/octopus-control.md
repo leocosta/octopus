@@ -105,16 +105,16 @@ The resulting task is written to `.octopus/queue/<ts>-<role>.json`:
   "id": "<ts>",
   "role": "backend-specialist",
   "skill": "audit-security",
-  "model": "claude-sonnet-4-6",
+  "model": "sonnet",
   "prompt": "<resolved text>",
   "status": "queued",
   "created_at": "<iso8601>"
 }
 ```
 
-`model` is always stored as the resolved full model ID (e.g.
-`claude-opus-4-8`) so the queue entry is self-contained and reproducible
-regardless of later default changes.
+`model` is stored as given: a tier alias (`opus`, `sonnet`, `haiku`) that
+Claude Code maps to a current model at launch, or a full model ID when the
+entry must stay pinned to one version.
 
 #### Process Manager
 
