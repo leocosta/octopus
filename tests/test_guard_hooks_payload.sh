@@ -162,6 +162,43 @@ check "detect-secrets scans the repository named by git -C" t_secrets_dash_c
 t_secrets_cd() { local o; o="$(cd / && run_hook detect-secrets "cd $OTHER && git  commit -m add")"; grep -qx 'rc=2' <<<"$o" && grep -q 'settings.js' <<<"$o"; }
 check "detect-secrets follows cd and doubled whitespace" t_secrets_cd
 
+# What is committed is the index: a secret staged and then removed from (or
+# deleted on) disk still blocks, and a clean index with a dirty working copy
+# blocks too, because `git commit -a` would take it.
+t_secrets_reads_index() {
+  local r o1 o2 o3 key; r="$(mktemp -d)"; git -C "$r" init -q
+  key="$(printf 'AKIA%s' ABCDEFGHIJKLMNOP)"
+  echo "k='$key'" > "$r/configuração.js"; git -C "$r" add -A
+  echo "k=''" > "$r/configuração.js"
+  o1="$(cd "$r" && run_hook detect-secrets 'git commit -m x')"
+  rm "$r/configuração.js"
+  o2="$(cd "$r" && run_hook detect-secrets 'git commit -m x')"
+  echo "k=''" > "$r/configuração.js"; git -C "$r" add -A
+  echo "k='$key'" > "$r/configuração.js"
+  o3="$(cd "$r" && run_hook detect-secrets 'git commit -am x')"
+  rm -rf "$r"
+  grep -qx 'rc=2' <<<"$o1" && grep -qx 'rc=2' <<<"$o2" && grep -qx 'rc=2' <<<"$o3"
+}
+check "detect-secrets scans the staged content, not just the file on disk" t_secrets_reads_index
+
+# Test files stay exempt, but "test" must be a word of the path.
+t_secrets_test_paths() {
+  local r f bad=0; r="$(mktemp -d)"; git -C "$r" init -q
+  for f in latest.py src/inspector.js contest/app.ts tests/a.py src/a.test.ts src/b_test.go \
+           test_a.py App.Tests/A.cs src/FooTests.cs src/__mocks__/a.js src/testUtils.ts; do
+    mkdir -p "$r/$(dirname "$f")"; printf 'k="AKIA%s"\n' ABCDEFGHIJKLMNOP > "$r/$f"
+  done
+  git -C "$r" add -A
+  local o; o="$(cd "$r" && run_hook detect-secrets 'git commit -m x')"
+  rm -rf "$r"
+  for f in latest.py src/inspector.js contest/app.ts; do
+    grep -qF "detected in $f:" <<<"$o" || { echo "  not scanned: $f"; bad=1; }
+  done
+  [[ "$(grep -c 'detected in' <<<"$o")" == 3 ]] || { echo "$o"; bad=1; }
+  return $bad
+}
+check "detect-secrets exempts test files, not names that merely contain 'test'" t_secrets_test_paths
+
 # The scan runs before the user approves the command, in a directory the
 # command names: a hostile clone's core.fsmonitor must not run.
 t_secrets_no_fsmonitor() {

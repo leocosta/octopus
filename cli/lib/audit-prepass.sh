@@ -8,6 +8,7 @@
 # Public API:
 #   audit_prepass_file_patterns <skill>              → prints the resolved regex
 #   audit_prepass_line_patterns <skill>              → prints the resolved regex (may be empty)
+#   audit_prepass_content_patterns <skill>           → prints the any-path regex (may be empty)
 #   audit_prepass_candidates <skill> <base> [ref]    → prints candidate paths, one per line
 #                                                      exit 1 = empty set (early exit)
 #                                                      exit 2 = skill/pattern not resolvable
@@ -89,36 +90,62 @@ audit_prepass_line_patterns() {
 }
 
 # ---------------------------------------------------------------------------
+# audit_prepass_content_patterns <skill>
+# With `content_any_path: true`, prints the "## Content regex" list of the
+# skill's patterns.md joined into one ERE; prints nothing otherwise. Reading the
+# list the router (audit-map.sh) already uses keeps the two stages in agreement:
+# what routes a file to the audit by content also survives the pre-pass.
+# ---------------------------------------------------------------------------
+audit_prepass_content_patterns() {
+  [[ "$(_audit_prepass_field "$1" content_any_path)" == true ]] || return 0
+  (
+    AUDIT_MAP_OCTOPUS_DIR="$AUDIT_PREPASS_OCTOPUS_DIR"
+    # audit-map.sh declares a readonly, so it cannot be sourced twice.
+    declare -F _audit_map_content_regexes >/dev/null \
+      || source "$(dirname "${BASH_SOURCE[0]}")/audit-map.sh"
+    files=()
+    while IFS= read -r f; do files+=("$f"); done < <(_audit_map_resolve_patterns "$1")
+    [[ ${#files[@]} -gt 0 ]] || exit 0
+    _audit_map_content_regexes "${files[@]}" | awk 'NF { printf "%s(%s)", sep, $0; sep="|" }'
+  )
+}
+
+# ---------------------------------------------------------------------------
 # audit_prepass_candidates <skill> <base> [ref]
 # ---------------------------------------------------------------------------
 audit_prepass_candidates() {
   local skill="$1" base="$2" ref="${3:-HEAD}"
-  local file_patterns line_patterns
+  local file_patterns line_patterns content_patterns
 
   file_patterns="$(audit_prepass_file_patterns "$skill")" || return 2
   [[ -n "$file_patterns" ]] || return 2
-
-  local files
-  files="$(git diff --name-only "${base}..${ref}" | grep -E "$file_patterns" || true)"
-  [[ -n "$files" ]] || return 1
-
   line_patterns="$(audit_prepass_line_patterns "$skill")"
-  if [[ -n "$line_patterns" ]]; then
-    local kept="" f
-    while IFS= read -r f; do
-      [[ -n "$f" ]] || continue
-      # Parity note (RM-172): the prose protocol greps '^+' over the raw diff,
-      # which also sees the '+++ b/<path>' file header. Kept verbatim — changing
-      # it would alter audit semantics, which this change explicitly does not do.
-      if git diff "${base}..${ref}" -- "$f" | grep -E "^\+" | grep -qE "$line_patterns"; then
-        kept+="${f}"$'\n'
-      fi
-    done <<< "$files"
-    files="${kept%$'\n'}"
-  fi
+  content_patterns="$(audit_prepass_content_patterns "$skill")"
 
-  [[ -n "$files" ]] || return 1
-  printf '%s\n' "$files"
+  local kept="" f added
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    added=""
+    if [[ -n "$line_patterns$content_patterns" ]]; then
+      added="$(git diff "${base}..${ref}" -- "$f" | grep -E "^\+" || true)"
+    fi
+
+    # Path match, narrowed by the line filter when there is one.
+    # Parity note (RM-172): the prose protocol greps '^+' over the raw diff,
+    # which also sees the '+++ b/<path>' file header. Kept verbatim — changing
+    # it would alter audit semantics.
+    if grep -qE "$file_patterns" <<<"$f" \
+      && { [[ -z "$line_patterns" ]] || grep -qE "$line_patterns" <<<"$added"; }; then
+      kept+="${f}"$'\n'
+    # Content match, whatever the path (the file header does not count here).
+    elif [[ -n "$content_patterns" ]] \
+      && grep -vE '^\+\+\+ ' <<<"$added" | grep -E "$content_patterns" >/dev/null; then
+      kept+="${f}"$'\n'
+    fi
+  done < <(git diff --name-only "${base}..${ref}")
+
+  [[ -n "$kept" ]] || return 1
+  printf '%s' "$kept"
 }
 
 # ---------------------------------------------------------------------------

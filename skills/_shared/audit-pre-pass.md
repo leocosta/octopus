@@ -23,7 +23,12 @@ the audit is allowed to see:
 3. **Line filter** — when `pre_pass.line_patterns` is present, a candidate
    survives only if an added line (`^+`) in its diff matches. An empty result
    applies the same early exit.
-4. **Scoped diff** — a `## Scoped files` list plus `git diff` restricted to those
+4. **Any-path content** — with `pre_pass.content_any_path: true`, a file whose
+   path does not qualify is still a candidate when an added line matches the
+   `## Content regex` list in the skill's `templates/patterns.md`. That is the
+   list the router uses, so a file routed by content is not dropped here. Only
+   `audit-security` sets it: a hardcoded key or an injection matters in any file.
+5. **Scoped diff** — a `## Scoped files` list plus `git diff` restricted to those
    paths. This replaces the full diff in the audit's input.
 
 ## Notes for maintainers

@@ -9,6 +9,7 @@ triggers:
 pre_pass:
   file_patterns: "auth|jwt|oauth|secret|token|password|credential|permission|role|middleware|\\.env|login|signup|session|cookie"
   line_patterns: "password|secret|Bearer|Authorization|SQL|querySelector"
+  content_any_path: true
 ---
 
 # Security Scan
@@ -23,7 +24,8 @@ octopus audit-scope audit-security --base <base> --ref <ref>
 
 Branch on the marker it prints, and do not second-guess it:
 
-- `skip` — no auth/secret-touching files changed. Print the reason and stop.
+- `skip` — no file touches auth or secrets, or adds a line that looks like a
+  hardcoded secret or an injection. Print the reason and stop.
 - `cached` — an identical diff was already audited. Print the report that
   follows the marker and stop.
 - `scoped` — audit **only** the diff that follows, then persist the result:
@@ -116,12 +118,25 @@ pip-audit  # or: safety check
 - [ ] Signed commits enabled (recommended)
 - [ ] `.gitignore` includes all generated and sensitive files
 
+### 8. Injection
+
+The scoped diff includes any file whose added lines build a query, a command or
+markup from a value, whatever its path. For each one, trace where the value
+comes from:
+
+- [ ] SQL/NoSQL uses bound parameters (a tagged template that binds is fine)
+- [ ] Shell commands take an argument list, not an interpolated string
+- [ ] No `eval` / `new Function` over external input
+- [ ] HTML set from a value is escaped or sanitized
+
+A value that cannot come from outside is not a finding; say why.
+
 ## Severity Classification
 
 | Severity | Description | Action |
 |----------|-------------|--------|
 | **Critical** | Exposed secrets, no auth on endpoints | Fix immediately |
-| **High** | Missing input validation, overly permissive configs | Fix before deploy |
+| **High** | Injection, missing input validation, overly permissive configs | Fix before deploy |
 | **Medium** | Missing dependency audit, stale credentials | Fix within sprint |
 | **Low** | Missing branch protection, unsigned commits | Track in backlog |
 

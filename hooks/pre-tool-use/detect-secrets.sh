@@ -48,18 +48,37 @@ patterns=(
 # an untrusted clone: never let its config run code here (core.fsmonitor, the
 # system config), and never run its hooks.
 safe_git() {
-  GIT_CONFIG_NOSYSTEM=1 git -c core.fsmonitor=false -c core.hooksPath=/dev/null "$@"
+  GIT_CONFIG_NOSYSTEM=1 GIT_NO_LAZY_FETCH=1 \
+    git -c core.fsmonitor=false -c core.hooksPath=/dev/null "$@"
 }
+
+# is_test_path <path> — "test" has to be a word of the path (tests/, a.spec.ts,
+# test_a.py, FooTests.cs), not a substring: latest.py and inspector.js are code.
+is_test_path() {
+  local words='([Tt]ests?|[Ss]pecs?|[Mm]ocks?|[Ff]ixtures?)'
+  local delimited="(^|[/._-])_*${words}_*([/._-]|\$)"
+  local camel_suffix='[a-z0-9](Tests?|Specs?|Mocks?|Fixtures?)([/.]|$)'
+  local camel_prefix='(^|/)([Tt]est|[Mm]ock)[A-Z]'
+  [[ "$1" =~ $delimited || "$1" =~ $camel_suffix || "$1" =~ $camel_prefix \
+    || "${1##*/}" == conftest.py ]]
+}
+
+# find_secrets <content-file> — print the lines matching any pattern.
+find_secrets() {
+  local pattern
+  for pattern in "${patterns[@]}"; do
+    grep -nP "$pattern" "$1" 2>/dev/null || true
+  done
+}
+
+blob="$(mktemp)"
+trap 'rm -f "$blob"' EXIT
 
 found=false
 # scan_repo <toplevel> — check the files staged in that repository.
 scan_repo() {
-  local top="$1" staged_files file ext pattern matches
-  staged_files=$(safe_git -C "$top" diff --cached --name-only --diff-filter=ACM 2>/dev/null || echo "")
-  [[ -z "$staged_files" ]] && return 0
-  while IFS= read -r file; do
-    [[ -f "$top/$file" ]] || continue
-
+  local top="$1" file ext matches
+  while IFS= read -r -d '' file; do
     # Skip binary files and known safe files
     ext="${file##*.}"
     case "$ext" in
@@ -67,18 +86,25 @@ scan_repo() {
     esac
     case "$file" in
       *.example|*.template|*.md) continue ;;
-      *test*|*spec*|*mock*|*fixture*) continue ;;
     esac
+    is_test_path "$file" && continue
 
-    for pattern in "${patterns[@]}"; do
-      matches=$(grep -nP "$pattern" "$top/$file" 2>/dev/null || true)
-      if [[ -n "$matches" ]]; then
-        echo "BLOCKED: Potential secret detected in $file:" >&2
-        echo "$matches" | head -3 | sed 's/^/  /' >&2
-        found=true
-      fi
-    done
-  done <<< "$staged_files"
+    # What gets committed is the index, so read the staged blob (cat-file, not
+    # show: no textconv or filter from the repo's config). The working copy is
+    # checked too when it differs: `git commit -a` or a pathspec commits it.
+    matches=""
+    if safe_git -C "$top" cat-file blob ":0:$file" >"$blob" 2>/dev/null; then
+      matches=$(find_secrets "$blob")
+    fi
+    if [[ -z "$matches" && -f "$top/$file" ]] && ! cmp -s "$blob" "$top/$file"; then
+      matches=$(find_secrets "$top/$file")
+    fi
+    if [[ -n "$matches" ]]; then
+      echo "BLOCKED: Potential secret detected in $file:" >&2
+      head -3 <<<"$matches" | sed 's/^/  /' >&2
+      found=true
+    fi
+  done < <(safe_git -C "$top" diff --cached --name-only -z --diff-filter=ACM 2>/dev/null)
 }
 
 # One scan per repository, however many commits the command chains

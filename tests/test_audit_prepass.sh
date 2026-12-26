@@ -158,7 +158,8 @@ popd >/dev/null
 
 # --- T5: parity with the prose pipeline, against the real skills -----------
 # For each shipped audit, the compiled candidate set must equal the set the
-# documented shell pipeline produces.
+# documented shell pipeline produces. audit-security adds any-path content on top
+# of that pipeline, so T7 covers it.
 
 AUDIT_PREPASS_OCTOPUS_DIR="$OCTOPUS_DIR"
 
@@ -180,7 +181,7 @@ EOF
 echo "SECRET=1" > .env
 git add -A && git commit -qm parity
 
-for skill in audit-money audit-security audit-tenant audit-contracts; do
+for skill in audit-money audit-tenant audit-contracts; do
   fp="$(audit_prepass_file_patterns "$skill")"
   lp="$(audit_prepass_line_patterns "$skill")"
 
@@ -214,6 +215,38 @@ for skill in audit-money audit-security audit-tenant audit-contracts; do
     fail "$skill declares pre_pass"
   fi
 done
+
+# --- T7: audit-security also qualifies files by content, whatever the path --
+
+REPO5="$WORK/repo5"
+make_repo "$REPO5"
+pushd "$REPO5" >/dev/null
+
+mkdir -p src
+echo 'db.query("select * from orders where id=" + req.query.id)' > src/orders.ts
+echo 'cur.execute(f"DELETE FROM orders WHERE id={order_id}")'    > src/orders.py
+printf 'const k = "ghp_%s"\n' abcdefghijklmnopqrstuvwxyz0123456789 > src/client.ts
+echo 'subprocess.run(cmd, shell=True)'                           > src/build.py
+echo 'db.query("select * from orders where id = $1", [id])'      > src/bound.ts
+echo 'const label = "update the order"'                          > src/label.ts
+echo 'const token = req.headers.Authorization;'                  > src/authMiddleware.ts
+git add -A && git commit -qm content
+
+assert_eq "audit-security keeps secrets and injections in any file, and only those" \
+  "src/authMiddleware.ts src/build.py src/client.ts src/orders.py src/orders.ts" \
+  "$(audit_prepass_candidates audit-security HEAD~1 HEAD | tr '\n' ' ' | sed 's/ $//')"
+
+assert_eq "a skill without content_any_path has no any-path patterns" \
+  "" "$(audit_prepass_content_patterns audit-money)"
+
+out="$(bash "$OCTOPUS_DIR/cli/octopus.sh" audit-scope audit-security --base HEAD~1 --ref HEAD 2>&1)"
+if [[ "$out" == *"OCTOPUS_AUDIT_SCOPE=scoped"* && "$out" == *"src/orders.ts"* ]]; then
+  pass "audit-scope dispatches on an injection outside auth paths"
+else
+  fail "audit-scope dispatches on an injection outside auth paths" "$out"
+fi
+
+popd >/dev/null
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

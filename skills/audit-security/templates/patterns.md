@@ -17,3 +17,9 @@ middleware, .env, login, signup, session, cookie
 - `password\s*=|PASSWORD\s*=|passwd\s*=`
 - `secret\s*=|SECRET\s*=|private_key`
 - `dangerouslySkipPermissions|--no-verify`
+- `(SELECT|select)\s.*\s(FROM|from)\s.*(["']\s*[+.%]|\$?\{[A-Za-z_])`
+- `((INSERT|insert)\s+(INTO|into)|(DELETE|delete)\s+(FROM|from))\s.*(["']\s*[+.%]|\$?\{[A-Za-z_])`
+- `(UPDATE|update)\s.*\s(SET|set)\s.*(["']\s*[+.%]|\$?\{[A-Za-z_])`
+- `\b(exec|execSync|system|popen|shell_exec)\s*\(.*(["']\s*[+.%]|\$?\{[A-Za-z_])`
+- `shell\s*=\s*True|\beval\s*\(|new Function\s*\(`
+- `dangerouslySetInnerHTML|innerHTML\s*=`
