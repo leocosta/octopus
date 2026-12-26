@@ -84,6 +84,18 @@ run "$LOGS/wide-spray.ndjson" --baseline "$LOGS/wide-spray.ndjson"
 check "a usual number of failed logins is explained"            test "$(verdict)" != "likely attack"
 run "$LOGS/attack-stuffing.ndjson"
 check "one address is not reported again as all clients"        lacks "all clients" echo "$OUTPUT"
+run "$LOGS/wide-spray.ndjson" --baseline "$LOGS/normal-one-client.ndjson"
+check "one noisy client in the normal period explains no surge" test "$(verdict)" = "likely attack"
+for name in wide-scan-one-bot scan-one-bot; do
+  run "$LOGS/$name.ndjson"
+  check "$name: one crawler name does not excuse a scan" test "$(verdict)" = "likely attack"
+done
+for name in fail failed; do
+  run "$LOGS/trick-agent-$name.ndjson"
+  check "a user agent '$name' does not hide failed logins" test "$(verdict)" = "likely attack"
+done
+run "$LOGS/names-in-long-words.ndjson"
+check "names joined by other punctuation are masked" test -z "$(grep -liE 'john|doe' "$LAST/findings.json" "$LAST/report.html")"
 hints() { run "$LOGS/$1.ndjson"; field 'sum(len(e["hints"]) for e in f["evidence"])'; }
 check "the pace of an AI agent is noted"        test "$(hints rhythm-one)" -ge 1
 check "a dashboard refreshing itself is not"    test "$(hints rhythm-dashboard)" = 0

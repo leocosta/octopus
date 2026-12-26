@@ -162,7 +162,7 @@ class Detector:
             return streak
         if streak and row["ts"] - streak[1] > FAILURE_GAP:
             streak = None
-        if row["outcome"] in ev.LOGIN_FAILED:
+        if row["outcome"] in ev.LOGIN_FAILED - {ev.UNCLEAR}:
             return [streak[0] if streak else row["ts"], row["ts"], streak[2] + 1 if streak else 1]
         # Loading the login page is a success too, but not a login.
         if row["outcome"] in (ev.SUCCESS, ev.UNCLEAR) and row["method"] != "GET":
@@ -180,7 +180,7 @@ class Detector:
                         "count": streak[2] + 1, "distinct": 0, "total": streak[2] + 1,
                         "from": streak[0], "to": row["ts"], "logins": [row["id"]], "is_auth": 1, "unclear": row["outcome"] == ev.UNCLEAR,
                         "outcomes": collections.Counter(), "resource": None, "who": None})
-            return None
+            return streak if row["outcome"] == ev.UNCLEAR else None
         return streak
 
     def _add(self, name, kind, value, window, route=None, method=None, resource=None, who=None):
@@ -199,7 +199,6 @@ class Detector:
 
 BEHAVIOUR = {"brute-force", "enumeration", "credential-stuffing", "distributed-brute-force", "resource-burst",
              wide.LOGINS, wide.ROUTES}
-CRAWLER = re.compile(r"bot\b|crawl|spider|slurp", re.I)
 
 
 def where(signal, period=0):
@@ -293,8 +292,7 @@ def interpret(db, signal, baseline):
     if signal["kind"] == "app":
         more, patterns = wide.interpret_surge(db, signal, (baseline or {}).get(name), signal["ratio"])
         return seen + more, patterns
-    agents = [r[0] for r in db.execute(f"SELECT DISTINCT agent FROM events WHERE {cond} AND agent IS NOT NULL LIMIT 5", args)]
-    if any(CRAWLER.search(a) for a in agents):
+    if wide.crawler_share(db, cond, args) > 1 - wide.TYPICAL:
         note("weakens", "Declared crawler", "The user agent says it is a crawler. Anyone can claim that; check its "
              "address against the crawler's published ranges.")
 
@@ -361,7 +359,11 @@ def interpret(db, signal, baseline):
     return seen, patterns
 
 
-def baseline_peaks(db, limits):
+def suspects_in(signals):
+    return {(s["kind"], s["value"]) for s in signals if s["type"] in BEHAVIOUR and s["kind"] != "agent"}
+
+
+def baseline_peaks(db, limits, routes):
     """Busiest window of any one client, per call, in the normal period."""
     peaks = {}
     for kind in ("user", "session", "ip"):
@@ -374,9 +376,10 @@ def baseline_peaks(db, limits):
             for call, window in windows.items():
                 size = max(window.peak["size"], peaks.get(call, {}).get("peak", 0))
                 peaks[call] = {"peak": size, "ratio": limits["baseline_ratio"]}
+    wide.set_suspects(db, suspects_in(Detector(db, limits, routes, period=1).run()), period=1)
     for name in (wide.LOGINS, wide.ROUTES):
-        window = wide.surge(db, name, lambda distinct: Window(limits["window_minutes"] * 60, distinct), period=1)
-        peaks[name] = window.peak["size"] if window.peak else 0
+        window, _ = wide.surge(db, name, lambda distinct: Window(limits["window_minutes"] * 60, distinct), period=1)
+        peaks[name] = window.peak["size"] if window else 0
     return peaks
 
 
@@ -470,10 +473,10 @@ class Pseudonyms:
                 "SELECT 1 FROM events WHERE user=? LIMIT 1", (word.lower(),)).fetchone()
 
         def hide(match):
+            if is_user(match.group()):
+                return "[user]"
             parts = re.split(r"([^\w]|_)", match.group())
-            if len(parts) > 40:                   # too many combinations: check the words
-                return "".join("[user]" if is_user(p) else p for p in parts)
-            for size in range(len(parts), 0, -1):
+            for size in range(min(len(parts), 15), 0, -1):    # names of up to 8 words
                 for i in range(len(parts) - size + 1):
                     if is_user("".join(parts[i:i + size])):
                         parts[i:i + size] = ["[user]"]
@@ -484,7 +487,7 @@ class Pseudonyms:
                 text = re.sub(r"(?<!\w)" + re.escape(value) + r"(?!\w)", lambda _: name, text, flags=re.I)
         if text.startswith("/"):
             text = "/".join("{id}" if is_user(p) else p for p in text.split("/"))
-        return ev.redact(re.sub(r"[\w.@+\-]+", hide, text), limit)
+        return ev.redact(re.sub(r"[^\s/;,()]+", hide, text), limit)
 
     def table(self):
         return {name: value for (_, value), name in self.names.items()}
@@ -547,7 +550,7 @@ def judge(case, capped):
 def build(db, args, normaliser, files, limits, routes, baseline):
     names = Pseudonyms()
     signals = merge_views(Detector(db, limits, routes).run())
-    wide.set_suspects(db, {(s["kind"], s["value"]) for s in signals if s["type"] in BEHAVIOUR and s["kind"] != "agent"})
+    wide.set_suspects(db, suspects_in(signals))
     signals += wide.find_surges(db, limits, lambda distinct: Window(limits["window_minutes"] * 60, distinct))
     signals += wide.find_tools(db, collections.Counter)
     for s in signals:
@@ -704,7 +707,7 @@ def cmd_run(args):
                 ev.load(db, args.baseline, ev.Normaliser(mapping), period=1)
             db.executescript(ev.INDEXES)
             if args.baseline:
-                peaks = baseline_peaks(db, limits)
+                peaks = baseline_peaks(db, limits, routes)
             findings, names = build(db, args, normaliser, files, limits, routes, peaks)
         finally:
             db.close()

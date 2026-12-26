@@ -219,3 +219,15 @@ with open(os.path.join(OUT, "logfmt-result.log"), "w") as fh:
 # Always 200, except for refusals the client under suspicion provokes itself.
 write("trick-own-refusals.ndjson", noise + [dict(r, status_code=200) for r in stuffing] + [login(70 + i, BAD, f"own{i}@example.com") for i in range(3)])
 write("names-in-agents.ndjson", [call(60 + i, BAD, "GET", f"/x/{'y' * 90}-john.doe", 403, "john.doe" if i % 2 else "bob", agent=f"sync-john.doe:bob/{'1' * 90} for-john.doe") for i in range(60)])
+
+write("trick-agent-fail.ndjson", noise + [dict(r, status_code=200, user_agent="fail", message="login failed") for r in stuffing])
+write("trick-agent-failed.ndjson", noise + [dict(r, status_code=200, user_agent="failed", message="login failed") for r in stuffing])
+with open(os.path.join(OUT, "wide-scan.ndjson")) as fh:
+    scan = [json.loads(line) for line in fh]
+write("wide-scan-one-bot.ndjson", [dict(r, user_agent="ExampleBot/1.0") if r["path"] == probes[7] else r for r in scan])
+write("scan-one-bot.ndjson", noise + [dict(r, user_agent="ExampleBot/1.0") if i == 7 else r for i, r in enumerate(ATTACKS["route-scan"])])
+# A normal period whose failures all come from one client.
+write("normal-one-client.ndjson", noise + [login(60 + i, BAD, f"old{i}@example.com") for i in range(120)])
+# The user agent names people who are not part of the evidence.
+write("names-in-long-words.ndjson", [call(5, "198.51.100.3", "GET", "/home", 200, who) for who in ("eve:doe", "corp|john")]
+      + [call(60 + i, BAD, "GET", "/x", 403, "member@example.com", agent="-".join("abcdefghijklmnopqrstuvwxyz") + "-eve:doe for corp|john") for i in range(60)])

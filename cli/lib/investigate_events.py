@@ -81,7 +81,7 @@ ID_PARAM = re.compile(r"(^|_|-)(id|uuid|number|code)$|Id$", re.I)
 SUCCESS, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, LIMITED, CLIENT_ERROR, SERVER_ERROR, UNKNOWN, UNCLEAR = (
     "success", "unauthenticated", "forbidden", "not found", "rate limited", "client error",
     "server error", "unknown", "unclear")
-LOGIN_FAILED = {UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, LIMITED, CLIENT_ERROR}
+LOGIN_FAILED = {UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, LIMITED, CLIENT_ERROR, UNCLEAR}
 
 
 # --- redaction --------------------------------------------------------------
@@ -205,7 +205,8 @@ def split_route(url):
 def own_words(text, client_values=()):
     """What the application says in a line, without what the client supplied."""
     for value in client_values:
-        text = text.replace(str(value), " ") if value else text
+        if value:
+            text = re.sub(r"(?<!\w)" + re.escape(str(value)) + r"(?!\w)", " ", text)
     return LOGFMT.sub(lambda m: f" {m.group(2)} " if _norm(m.group(1)) in RESULT_KEYS else " ", text[:LOGFMT_CHARS])
 
 

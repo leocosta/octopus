@@ -20,49 +20,60 @@ BURST_GAP, PAUSE = 3, (15, 60)      # seconds
 MAX_BURST, MIN_PAUSES = 20, 6
 
 
+CRAWLER = re.compile(r"bot\b|crawl|spider|slurp", re.I)
+
+
+def crawler_share(db, cond, args):
+    """Share of the calls whose user agent says it is a crawler."""
+    total = declared = 0
+    for agent, n in db.execute(f"SELECT agent, COUNT(*) FROM events WHERE {cond} GROUP BY agent", args):
+        total += n
+        declared += n if CRAWLER.search(agent or "") else 0
+    return declared / total if total else 0.0
+
+
 def tool_named(agent):
     return next((name for pattern, name in TOOLS if pattern.search(agent or "")), None)
 
 
 # --- all clients together ---------------------------------------------------
 
-def set_suspects(db, clients):
+def set_suspects(db, clients, period=0):
     """Clients already reported on their own are left out of the total."""
-    db.execute("CREATE TEMP TABLE IF NOT EXISTS suspects(kind TEXT, value TEXT, PRIMARY KEY(kind, value))")
-    db.executemany("INSERT OR IGNORE INTO suspects VALUES(?,?)", clients)
+    db.execute("CREATE TEMP TABLE IF NOT EXISTS suspects(period INT, kind TEXT, value TEXT, PRIMARY KEY(period, kind, value))")
+    db.executemany("INSERT OR IGNORE INTO suspects VALUES(?,?,?)", [(period, *c) for c in clients])
 
 
 def calls_of(name, period=0):
     """SQL condition and values for the calls a surge is made of."""
     outcomes = sorted(ev.LOGIN_FAILED) if name == LOGINS else [ev.NOT_FOUND, ev.FORBIDDEN]
     cond = f"is_auth=? AND route IS NOT NULL AND ip IS NOT NULL AND period=? AND outcome IN ({','.join('?' * len(outcomes))})"
-    if period == 0:
-        cond += "".join(f" AND NOT EXISTS(SELECT 1 FROM suspects WHERE kind='{k}' AND value=events.{k})"
-                        for k in ("user", "session", "ip"))
+    cond += "".join(f" AND NOT EXISTS(SELECT 1 FROM suspects WHERE period={int(period)} AND kind='{k}' AND value=events.{k})"
+                    for k in ("user", "session", "ip"))
     return cond, [int(name == LOGINS), period, *outcomes]
 
 
 def surge(db, name, make_window, period=0):
-    """The busiest window: failed logins, or distinct routes that do not exist."""
+    """(busiest window, its addresses): failed logins, or distinct routes that do
+    not exist. No window when too few addresses take part."""
     cond, args = calls_of(name, period)
     window = make_window(name == ROUTES)
     for row in db.execute(f"SELECT * FROM events WHERE {cond} ORDER BY ts, id", args):
         window.add(row, row["route"])
-    return window
+    if not window.peak:
+        return None, 0
+    addresses = db.execute(f"SELECT COUNT(DISTINCT ip) FROM events WHERE {cond} AND ts BETWEEN ? AND ?",
+                           [*args, window.peak["from"], window.peak["to"]]).fetchone()[0]
+    return (window, addresses) if addresses >= MIN_ADDRESSES else (None, 0)
 
 
 def find_surges(db, limits, make_window):
     signals = []
     for name, limit in ((LOGINS, limits["app_failed_logins"]), (ROUTES, limits["app_missing_routes"])):
-        window = surge(db, name, make_window)
+        window, addresses = surge(db, name, make_window)
+        if not window or window.peak["size"] < limit:
+            continue
         peak = window.peak
-        if not peak or peak["size"] < limit:
-            continue
-        cond, args = calls_of(name)
-        addresses = db.execute(f"SELECT COUNT(DISTINCT ip) FROM events WHERE {cond} AND ts BETWEEN ? AND ?",
-                               [*args, peak["from"], peak["to"]]).fetchone()[0]
-        if addresses < MIN_ADDRESSES:
-            continue
         signals.append({
             "type": name, "kind": EVERYONE[0], "value": EVERYONE[1], "route": None, "method": None, "resource": None,
             "who": None, "size": peak["size"], "limit": limit, "count": peak["count"], "distinct": addresses,
@@ -92,9 +103,9 @@ def interpret_surge(db, signal, usual, ratio):
 def _login_facts(db, signal, cond, args, seen, note):
     # Someone locked out of their own account tries again from the same place.
     accounts = db.execute(
-        "SELECT COUNT(*) n, COUNT(DISTINCT ip) places, SUM(outcome IN (?,?)) entered FROM events WHERE is_auth=1 AND period=0"
+        "SELECT COUNT(*) n, COUNT(DISTINCT ip) places, SUM(outcome=?) entered FROM events WHERE is_auth=1 AND period=0"
         f" AND user IN (SELECT user FROM events WHERE {cond} AND user IS NOT NULL) GROUP BY user",
-        [ev.SUCCESS, ev.UNCLEAR, *args]).fetchall()
+        [ev.SUCCESS, *args]).fetchall()
     unlike_people = sum(a["n"] == a["places"] and not a["entered"] for a in accounts)
     if len(accounts) >= MIN_SAMPLE and unlike_people >= TYPICAL * len(accounts):
         seen.append(f"{unlike_people / len(accounts):.0%} of the accounts never tried again from the same address, "
@@ -119,9 +130,8 @@ def _route_facts(db, signal, cond, args, seen, note):
         note("weakens", "Broken release", "Many of these routes also answered normally, as when a release removes them.")
     if browsing > (1 - TYPICAL) * visitors:
         note("weakens", "Dead links", "Many of these addresses also load pages that work, as visitors following old links do.")
-    if any(re.search(r"bot\b|crawl|spider|slurp", r[0], re.I) for r in db.execute(
-            f"SELECT DISTINCT agent FROM events WHERE {cond} AND agent IS NOT NULL LIMIT 1000", args)):
-        note("weakens", "Declared crawler", "Some user agents say they are crawlers. Anyone can claim that.")
+    if crawler_share(db, cond, args) > 1 - TYPICAL:
+        note("weakens", "Declared crawler", "Many of these calls say they come from a crawler. Anyone can claim that.")
     if visitors >= MIN_ADDRESSES and browsing <= (1 - TYPICAL) * visitors and worked <= (1 - TYPICAL) * signal["size"]:
         seen.append("the routes do not exist and most addresses asked for nothing that does")
 
