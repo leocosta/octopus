@@ -266,3 +266,9 @@ for name, long_text in (("spaced", "my client " * 300), ("huge", "my client " * 
                      f'user_agent="{long_text}" result={"failed" if r["status_code"] == 401 else "ok"}{" note=" + chr(34) + "cut" if name == "open" else ""}\n')
 write("trick-agent-message.ndjson", noise + [dict(r, status_code=200, user_agent="failed client " * 400, message=(
     "login by " + "failed client " * 400 + ("rejected" if r["status_code"] == 401 else "ok"))) for r in ATTACKS["brute-force-in"]])
+
+write("trick-agent-quote.ndjson", noise + [dict(r, status_code=200, user_agent='a="', message='login by a=" ' + (
+    "failed" if r["status_code"] == 401 else "ok")) for r in stuffing])
+write("trick-agent-list.ndjson", noise + [dict(r, status_code=200, user_agent=["failed client " * 400], message=(
+    "login by " + "failed client " * 400 + ("rejected" if r["status_code"] == 401 else "ok"))) for r in ATTACKS["brute-force-in"]])
+write("near-match.ndjson", [login(60 + i, BAD, "x@example.com", agent="a " * 15000 + "b", message="a " * 32000) for i in range(40)])

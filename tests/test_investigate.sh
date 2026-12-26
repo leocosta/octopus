@@ -116,6 +116,12 @@ for name in spaced huge open; do
 done
 run "$LOGS/trick-agent-message.ndjson"
 check "a long user agent quoted in a message does not hide it" contains "check-first|" "$OUTPUT"
+run "$LOGS/trick-agent-quote.ndjson"
+check "an open quote in a user agent does not hide failures" test "$(verdict)" = "likely attack"
+run "$LOGS/trick-agent-list.ndjson"
+check "a user agent logged as a list is read whole" contains "check-first|" "$OUTPUT"
+t_near_match() { local start=$SECONDS; run "$LOGS/near-match.ndjson" && (( SECONDS - start < 5 )); }
+check "client text that almost matches does not stall the analysis" t_near_match
 t_many_names() { local start=$SECONDS; run "$LOGS/many-names.ndjson" && (( SECONDS - start < 10 )); }
 check "names of many sizes do not stall the report"  t_many_names
 hints() { run "$LOGS/$1.ndjson"; field 'sum(len(e["hints"]) for e in f["evidence"])'; }

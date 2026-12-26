@@ -57,7 +57,7 @@ ACCESS_LOG = re.compile(
     r'^(\S+) \S+ (\S+) \[([^\]]+)\] "([A-Z]+) (\S+)[^"]*" (\d{3}) \S+(?: "[^"]*" "([^"]*)")?')
 REQUEST_LINE = re.compile(r"^([A-Z]{3,7}) (\S+)")
 PAIR_KEY = re.compile(r"(?<![\w.\-])([A-Za-z_][\w.\-]{0,80})=(?=\S)")
-QUOTED = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*(?:"|\\?\Z)', re.S)     # a quote left open runs to the end
+QUOTED = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"', re.S)
 BARE = re.compile(r"\S+")
 EMAIL = re.compile(r"[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9.\-]{1,190}\.[A-Za-z]{2,24}")
 IPV4 = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w.])")
@@ -207,9 +207,15 @@ def pairs_in(text):
     one pass: a value of any length costs no more than its length."""
     at = 0
     while m := PAIR_KEY.search(text, at):
-        value = (QUOTED if text[m.end()] == '"' else BARE).match(text, m.end())
+        # A quote left open is an ordinary character: it must not hide the rest.
+        value = QUOTED.match(text, m.end()) or BARE.match(text, m.end())
         at = value.end()
         yield m.start(), m.end(), at, m.group(1)
+
+
+def _in_word(text, at):
+    """Whether this position falls in the middle of a word."""
+    return 0 < at < len(text) and bool(re.match(r"\w\w", text[at - 1:at + 1]))
 
 
 def own_words(text, client_values=()):
@@ -222,11 +228,12 @@ def own_words(text, client_values=()):
         hidden[start:end] = b"\1" * (end - start)
     for value in client_values:
         value = str(value or "")
-        if re.search(r"\w", value):              # whole words only: "fail" is not part of "failed"
-            start = r"(?<!\w)" if re.match(r"\w", value) else ""
-            end = r"(?!\w)" if re.search(r"\w\Z", value) else ""
-            for m in re.finditer(start + re.escape(value) + end, text):
-                hidden[m.start():m.end()] = b"\1" * (m.end() - m.start())
+        at = text.find(value) if re.search(r"\w", value) else -1
+        while at >= 0:
+            end = at + len(value)
+            if not (_in_word(text, at) or _in_word(text, end)):   # "fail" is not part of "failed"
+                hidden[at:end] = b"\1" * len(value)
+            at = text.find(value, end)
     # One space per hidden run: the text is cut later, and what the client sent
     # must not use up that room.
     kept = "".join("\0" if h else c for c, h in zip(text.replace("\0", " "), hidden))
@@ -383,7 +390,7 @@ def flatten(obj, prefix="", out=None, depth=0):
             out[path] = _clean(text[-MAX_VALUE:])
         elif isinstance(value, list):
             if value and isinstance(value[0], (str, int, float)):
-                out[path] = _clean(",".join(str(v) for v in value[:10])[:MAX_VALUE])
+                out[path] = _clean(",".join(str(v) for v in value[:10])[:MAX_TEXT])
         elif value is not None and not isinstance(value, dict):
             out[path] = value if isinstance(value, (int, float)) else _clean(str(value)[:MAX_TEXT])
     return out
