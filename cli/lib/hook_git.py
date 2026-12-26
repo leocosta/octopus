@@ -847,8 +847,10 @@ def _add_pathspecs(args):
 COMMIT_LONG_FROM_DISK = ("--all", "--patch", "--interactive", "--pathspec-from-file")
 TRACKED = ["-c"]
 TRACKED_AND_NEW = ["-c", "-o", "--exclude-standard"]
-TEXT_ADD = re.compile(r"\bgit\b[^;&|\n]*\b(add|stage)\b")
-TEXT_COMMIT = re.compile(r"\bgit\b[^;&|\n]*\bcommit\b")
+TEXT_ADD = re.compile(r"\bgit\b[^;&|\n()`]*?\b(add|stage)\b")
+TEXT_COMMIT = re.compile(r"\bgit\b[^;&|\n()`]*?\bcommit\b")
+# A message that runs git, unlike the usual `-m "$(cat <<'EOF' … EOF)"`.
+RUNS_GIT = re.compile(r"(\$\(|`)\s*git\b")
 TEXT_COMMIT_ALL = re.compile(r"\bcommit\b[^;&|\n]*\s(--all\b|-[a-zA-Z]*a)")
 
 
@@ -861,7 +863,8 @@ def _runnable_text(command, invs):
         return command
     exempt = {inv["arg_idx"][r] for inv in invs or []
               if inv["sub"] == "commit" and inv["arg_idx"] is not None
-              for r in _commit_scan(inv["args"])[1]}
+              for r in _commit_scan(inv["args"])[1]
+              if not RUNS_GIT.search(inv["args"][r])}
     return "\n".join([" ".join(t for n, t in enumerate(tokens) if n not in exempt)]
                      + _code_bodies(command))
 
@@ -873,13 +876,14 @@ def _moves_in_subshell(command):
         tokens = _tokens(_scan(command))
     except ParseError:
         return True
-    return "(" in tokens and bool({"cd", "pushd", "popd"} & set(tokens))
+    opens = any("(" in t and set(t) <= set(";&|()") for t in tokens)
+    return opens and bool({"cd", "pushd", "popd"} & set(tokens))
 
 
 def _commit_scopes(invs, command, opaque):
     """Yield (directory, ls-files selection, pathspecs) for what the command
     moves from the working copy into a commit."""
-    staged, has_commit, parsed_adds = [], False, 0
+    staged, parsed_commits, parsed_adds = [], 0, 0
     unsure_where = _moves_in_subshell(command)
     for inv in invs or []:
         where = inv["cwd"]
@@ -890,7 +894,7 @@ def _commit_scopes(invs, command, opaque):
             sub, args, body = words[0], words[1:] + args, ""
         scopes = []
         if sub in ("add", "stage"):
-            parsed_adds += 1
+            parsed_adds += inv["sub"] == sub      # an alias is not in the text
             scopes.append(_add_pathspecs(args))
         elif sub == "commit":
             scopes.append((TRACKED, _commit_pathspecs(args)))
@@ -907,15 +911,17 @@ def _commit_scopes(invs, command, opaque):
             if unsure_where and where not in (None, "."):
                 staged.append((".", select, paths))
         if sub == "commit" or "commit" in body or body == UNKNOWN_ALIAS:
-            has_commit = True
+            parsed_commits += 1
             yield from staged                 # an add after the last commit stays out
             staged = []
     if (invs is None or opaque) and TEXT_COMMIT.search(command):
         # The parser may have missed the commit or an add: decide on the text.
         text = _runnable_text(command, invs)
+        if len(TEXT_COMMIT.findall(text)) > parsed_commits or not parsed_commits:
+            yield from staged             # a hidden commit may take these
         if len(TEXT_ADD.findall(text)) > parsed_adds:
             yield ".", TRACKED_AND_NEW, [WHOLE_REPO]
-        elif not has_commit and TEXT_COMMIT_ALL.search(text):
+        elif not parsed_commits and TEXT_COMMIT_ALL.search(text):
             yield ".", TRACKED, [WHOLE_REPO]
 
 

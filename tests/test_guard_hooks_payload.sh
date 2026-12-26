@@ -228,6 +228,13 @@ t_secrets_staged_by_command() {
              'echo a.js | xargs git add sub/b.js && git commit -m x' \
              'echo a.js | xargs -I% git add % && git commit -m x' \
              'echo a.js | xargs git commit -m x' \
+             'git add a.js && eval "git commit -m x"' \
+             'git commit --allow-empty -m x && git add a.js && eval "git commit -m y"' \
+             'git commit -m "$(git add a.js)x"' 'git commit -m "`git add a.js`x"' \
+             'true;(cd sub && ls); git add a.js && git commit -m x' \
+             'true &&(cd sub && ls)&& git add a.js && git commit -m x' \
+             'git add sub/b.js && eval "git add sub/b.js; git add a.js" && git commit -m x' \
+             'git add sub/b.js && x=$(git add sub/b.js)$(git add a.js) && git commit -m x' \
              'git add sub/b.js && eval "git add a.js" && git commit -m x' \
              'git add sub/b.js && x=$(git add a.js) && git commit -m x' \
              '(cd sub && ls) && cd sub && git add ../a.js && git commit -m x' \
