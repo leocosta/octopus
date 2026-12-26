@@ -102,6 +102,10 @@ run "$LOGS/trick-url-in-text.ndjson"
 check "an address repeated in the text is not a failure"    contains "check-first|" "$OUTPUT"
 run "$LOGS/names-of-many-words.ndjson"
 check "names of many words are masked" test -z "$(grep -liE 'silva|oliveira' "$LAST/findings.json" "$LAST/report.html")"
+run "$LOGS/trick-agent-sign.ndjson"
+check "a user agent cannot break the pairs of a line" contains "check-first|" "$OUTPUT"
+t_many_names() { local start=$SECONDS; run "$LOGS/many-names.ndjson" && (( SECONDS - start < 10 )); }
+check "names of many sizes do not stall the report"  t_many_names
 hints() { run "$LOGS/$1.ndjson"; field 'sum(len(e["hints"]) for e in f["evidence"])'; }
 check "the pace of an AI agent is noted"        test "$(hints rhythm-one)" -ge 1
 check "a dashboard refreshing itself is not"    test "$(hints rhythm-dashboard)" = 0

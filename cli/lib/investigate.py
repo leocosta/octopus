@@ -28,6 +28,7 @@ DEFAULTS = {"window_minutes": 5, "repeat": 30, "distinct": 30, "sources_per_acco
             "failures": 5, "baseline_ratio": 10,
             "app_failed_logins": 30, "app_missing_routes": 30}
 MAX_SIGNALS = 40
+MAX_LOOKUPS = 2000           # names tried per quoted text
 CITED = 8                    # events quoted per signal
 FAILURE_GAP = 3600           # failures further apart are not one run
 MIN_REGULAR = 20             # intervals needed to call a series regular
@@ -479,13 +480,19 @@ class Pseudonyms:
         if len(text) > 500:                       # far beyond what is shown; drop a name cut in half
             text = re.sub(r"\S*\Z", "", text[:500]) or "[cut]"
 
+        lookups = 0
+
         def is_user(word):
             return len(word) >= 2 and not (word.isdigit() and len(word) < 4) and db.execute(
                 "SELECT 1 FROM events WHERE user=? LIMIT 1", (word.lower(),)).fetchone()
 
         def hide(match):
+            nonlocal lookups
             parts = WORDS.split(match.group())
             for size in self.sizes:
+                lookups += max(0, len(parts) - size + 1)
+                if lookups > MAX_LOOKUPS:         # made to be slow: show nothing of it
+                    return "[cut]"
                 for i in range(len(parts) - size + 1):
                     if is_user("".join(parts[i:i + size])):
                         parts[i:i + size] = ["[user]"]

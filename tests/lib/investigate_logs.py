@@ -239,3 +239,11 @@ write("trick-url-in-text.ndjson", noise + [dict(r, status_code=200, path="/api/l
     for r in ATTACKS["brute-force-in"]])
 write("names-of-many-words.ndjson", [call(5, "198.51.100.3", "GET", "/home", 200, "maria-da-silva-e-souza-de-oliveira-lima-costa-neto")]
       + [call(60 + i, BAD, "GET", "/x", 403, "member@example.com", agent="sync-maria-da-silva-e-souza-de-oliveira-lima-costa-neto") for i in range(60)])
+
+# A user agent that would break the pairs of a line if it were removed first.
+write("trick-agent-sign.ndjson", noise + [dict(r, status_code=200, user_agent="=", message=(
+    "login ok" if r["status_code"] == 200 else "login failed") + " path=/login?x=failed") for r in ATTACKS["brute-force-in"]])
+# Names with every number of words, and user agents made to try them all.
+write("many-names.ndjson", [call(5, "198.51.100.3", "GET", "/home", 200, "-".join("q" * n)) for n in range(1, 100)]
+      + [call(60 + i * 3 + j * .01, f"203.0.113.{i}", "GET", "/x", 403, f"member{i}@example.com", agent=f"{i}{j}-" + "z-" * 240)
+         for i in range(40) for j in range(35)])
