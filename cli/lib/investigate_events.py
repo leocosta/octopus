@@ -68,7 +68,12 @@ FAILED_TEXT = re.compile(r"\b(fail\w*|invalid|denied|unauthori[sz]ed|forbidden|r
 OK_TEXT = re.compile(r"\b(success\w*|succeeded|ok|granted|logged in|signed in)\b", re.I)
 
 UUID = re.compile(r"^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$", re.I)
-OPAQUE_ID = re.compile(r"^(?=.*\d)[A-Za-z0-9_\-.~=]{16,}$|^(?=.*\d)[0-9a-f]{8,}$", re.I)
+OPAQUE_ID = re.compile(r"^(?=.*\d)[A-Za-z0-9_\-.~=]{16,}$|^(?=.*\d)[0-9a-fA-F]{8,}$"
+                       r"|^(?=.*[a-z])(?=.*[A-Z])[A-Za-z0-9_\-]{28,}$")
+# What follows one of these in a path names someone, unless it is a page of its own.
+COLLECTION = re.compile(r"^(users?|accounts?|members?|customers?|profiles?|u|invites?|reset)$", re.I)
+PAGES = {"me", "new", "search", "list", "export", "import", "settings", "all", "count", "register", "signup",
+         "profile", "orders", "verify", "confirm", "forgot", "reset", "logout", "v1", "v2", "v3"}
 ID_PARAM = re.compile(r"(^|_|-)(id|uuid|number|code)$|Id$", re.I)
 
 # Outcomes. "limited" is a 429; auth redirects say nothing about the result.
@@ -145,7 +150,7 @@ def parse_ip(value, forwarded=False):
     through the addresses of its network."""
     parts = [p.strip() for p in str(value).split(",")] if forwarded else [str(value).strip()]
     found = None
-    for part in parts:
+    for part in reversed(parts):
         if part.count(":") == 1:
             part = part.split(":")[0]
         try:
@@ -169,7 +174,9 @@ def parse_ip(value, forwarded=False):
                                ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24"))
         found = found or (str(ip), public)
         if public:
-            return str(ip), True                 # the first public hop is the client
+            # The last public hop: our own proxy wrote it. Earlier ones are
+            # whatever the client sent.
+            return str(ip), True
     return found
 
 
@@ -180,8 +187,12 @@ def split_route(url):
     except ValueError:
         return "/[unreadable]", None
     segments, ids = [], []
+    before = ""
     for seg in parts.path.split("/"):
-        if seg.isdigit() or UUID.match(seg) or OPAQUE_ID.match(seg) or IPV4.fullmatch(seg) or "@" in seg or "%40" in seg or len(seg) > 40:
+        names_someone = (COLLECTION.match(before) and seg and seg.lower() not in PAGES and not AUTH.search(seg)
+                         and not COLLECTION.match(seg))
+        before = seg
+        if names_someone or seg.isdigit() or UUID.match(seg) or OPAQUE_ID.match(seg) or IPV4.fullmatch(seg) or "@" in seg or "%40" in seg or len(seg) > 40:
             segments.append("{id}")
             ids.append(seg)
         else:
@@ -192,6 +203,8 @@ def split_route(url):
 
 def outcome_of(status, text, is_auth):
     if status:
+        if is_auth and status < 400 and FAILED_TEXT.search(text):
+            return UNAUTHENTICATED               # "200 OK, login failed"
         if is_auth and 300 <= status < 400:
             return UNKNOWN                       # a login form redirects either way
         if status < 400:
@@ -310,22 +323,29 @@ def parse_text(line):
         return {"message": "", "client_ip": ip, "user": user, "time": when, "method": method,
                 "url": url, "status": status, "user_agent": agent or ""}
     pairs = LOGFMT.findall(line[:LOGFMT_CHARS]) if "=" in line else []
-    fields = {k: v[1:-1] if v[:1] == '"' else v for k, v in pairs} if len(pairs) > 1 else {}
+    fields = {}
+    for k, v in pairs if len(pairs) > 1 else []:  # the first wins: later ones may come from a value
+        fields.setdefault(k, v[1:-1] if v[:1] == '"' else v)
     fields.setdefault("message", line[:MAX_VALUE])
     return fields
+
+
+def _clean(text):
+    """Half of a surrogate pair is valid JSON but cannot be stored or hashed."""
+    return text.encode("utf-8", "replace").decode("utf-8")
 
 
 def flatten(obj, prefix="", out=None, depth=0):
     out = {} if out is None else out
     for key, value in obj.items():
-        path = f"{prefix}{key}"[:200]
+        path = _clean(f"{prefix}{key}"[:200])
         if isinstance(value, dict) and depth < MAX_DEPTH:
             flatten(value, path + ".", out, depth + 1)
         elif isinstance(value, list):
             if value and isinstance(value[0], (str, int, float)):
-                out[path] = ",".join(str(v) for v in value[:10])[:MAX_VALUE]
+                out[path] = _clean(",".join(str(v) for v in value[:10])[:MAX_VALUE])
         elif value is not None and not isinstance(value, dict):
-            out[path] = value if isinstance(value, (int, float)) else str(value)[:MAX_VALUE]
+            out[path] = value if isinstance(value, (int, float)) else _clean(str(value)[:MAX_VALUE])
     return out
 
 
@@ -376,7 +396,7 @@ class Normaliser:
 
     def event(self, when, raw):
         """The event dict, or None when the record has no usable timestamp."""
-        fields = flatten(raw)
+        fields, spare = flatten(raw), {}
         index = self._index(fields)
         _, text = self._find("text", fields, index)
         text = str(text or "")
@@ -389,21 +409,24 @@ class Normaliser:
                 text = str(text or "")
                 text = "" if text[:1] == "{" else text
         elif text:
-            extra = {k: v for k, v in parse_text(text).items() if k != "message"}
-            if extra:
-                fields.update(extra)
-                index = self._index(fields)
+            # Pairs found in free text only fill in what the record lacks:
+            # a client can put `status=200` in anything that gets logged.
+            spare = {k: v for k, v in parse_text(text).items() if k != "message"}
+        spare_index = self._index(spare)
 
         ts = parse_time(when) if when is not None else None
         if ts is None:
             for name in ALIASES["time"]:
-                ts = parse_time(fields[index[name]]) if name in index else None
+                ts = parse_time(fields[index[name]] if name in index else spare.get(spare_index.get(name)))
                 if ts is not None:
                     break
         if ts is None:
             return None
 
         found = {k: self._find(k, fields, index) for k in (*KINDS, "route", "method", "status", "action", "trace")}
+        for kind, (path, _) in found.items():
+            if path is None and spare:
+                found[kind] = self._find(kind, spare, spare_index)
         _, request = self._find("request", fields, index)
         line = REQUEST_LINE.match(str(request or ""))
         method = str(found["method"][1] or (line.group(1) if line else "")).upper()[:10]
@@ -462,7 +485,7 @@ class Normaliser:
 
 SCHEMA = """
 CREATE TABLE events(id INTEGER PRIMARY KEY, period INT, ts REAL, file INT, line INT, source TEXT,
-  route TEXT, method TEXT, resource TEXT, status INT, outcome TEXT, is_auth INT, trace TEXT,
+  route TEXT, method TEXT, resource TEXT, status INT, outcome TEXT, is_auth INT, trace TEXT, joined INT DEFAULT 0,
   user TEXT, session TEXT, ip TEXT, agent TEXT);
 CREATE INDEX by_trace ON events(trace) WHERE trace IS NOT NULL;
 CREATE TABLE seen(uid TEXT PRIMARY KEY) WITHOUT ROWID;
@@ -489,7 +512,10 @@ def load(db, paths, normaliser, start=None, end=None, period=0):
         for line, source, when, uid, fields in read_records(path, notes):
             info["records"] += 1
             info["sources"].add(source)
-            event = normaliser.event(when, fields) if fields is not None else None
+            try:
+                event = normaliser.event(when, fields) if fields is not None else None
+            except (ValueError, TypeError, AttributeError, OverflowError):
+                event = None                      # one bad record must not end the analysis
             if event is None:
                 info["unread"] += 1
                 continue
@@ -524,9 +550,9 @@ def load(db, paths, normaliser, start=None, end=None, period=0):
 
 def _merge(db, event, source, period):
     """Applications log one request on several lines ("started", "completed"),
-    and two tools may hold the same request. Join them by request id — but only
-    when one of the two lacks a result or comes from another tool: a client can
-    send the same request id on every call to look like a single one."""
+    and two tools may hold the same request. Join them by request id, but only
+    two halves that fit: a client can send the same request id on every call to
+    look like a single one."""
     if not event["trace"]:
         return False
     row = db.execute(
@@ -534,18 +560,22 @@ def _merge(db, event, source, period):
         (event["trace"], period, event["ts"], MERGE_SECONDS)).fetchone()
     if row is None:
         return False
-    same_call = None in (row["route"], event["route"]) or row["route"] == event["route"]
-    completes = UNKNOWN in (row["outcome"], event["outcome"]) or (row["source"] != source and
-                                                                 row["status"] == event["status"])
-    if not (same_call and completes):
-        return False
     ids = event["identities"]
+    pairs = [(row["route"], event["route"]), (row["resource"], event["resource"])]
+    pairs += [(row[k], ids.get(k)) for k in ("user", "session", "ip")]
+    if any(a != b for a, b in pairs if a is not None and b is not None):
+        return False
     known = row["outcome"] != UNKNOWN
+    is_detail = event["route"] is None            # a line inside the request, not a call
+    completes = not row["joined"] and known != (event["outcome"] != UNKNOWN)
+    is_copy = row["source"] != source and row["status"] == event["status"]
+    if not (is_detail or completes or is_copy):
+        return False
     db.execute(
-        "UPDATE events SET route=COALESCE(route,?), resource=COALESCE(resource,?), method=COALESCE(NULLIF(method,''),?),"
+        "UPDATE events SET joined=MAX(joined,?), route=COALESCE(route,?), resource=COALESCE(resource,?), method=COALESCE(NULLIF(method,''),?),"
         " status=COALESCE(status,?), outcome=?, is_auth=MAX(is_auth,?), user=COALESCE(user,?),"
         " session=COALESCE(session,?), ip=COALESCE(ip,?), agent=COALESCE(agent,?) WHERE id=?",
-        (event["route"], event["resource"], event["method"], event["status"],
+        (not is_detail, event["route"], event["resource"], event["method"], event["status"],
          row["outcome"] if known else event["outcome"], event["is_auth"],
          ids.get("user"), ids.get("session"), ids.get("ip"), ids.get("agent"), row["id"]))
     return True

@@ -101,7 +101,7 @@ Fields are matched by known names first (`userId`, `customer_id`, `client_ip`,
 |---|---|---|
 | Authenticated user or customer id | Strong | On a failed login it is the **target**, not the author |
 | Session, token, API key | Strong | May itself be stolen |
-| IP address | Medium | May be a NAT or proxy; forwarding headers can be forged |
+| IP address | Medium | May be a NAT or proxy. In a forwarding header only the last public hop counts: the client can forge the others |
 | User agent | Weak | Only supports other evidence |
 
 The report shows which field became which identity and on what share of events.
@@ -119,6 +119,15 @@ says why.
   passwords and authorization headers are redacted in every remaining text.
 - Free-text fields are dropped from the evidence pack unless a signal needs them.
 - Routes and user agents are redacted too: ids and tokens appear in URLs.
+
+### Logs written to mislead
+
+- Pairs found in free text only fill in what the record lacks; they never
+  replace a logged field.
+- Lines are joined by request id only when they are two halves of one request.
+- A login that answers 200 with a failure in its text counts as failed. When no
+  login fails anywhere in the logs, "all succeeded" is not an explanation.
+- One unreadable record is counted and skipped.
 
 ### Detection
 

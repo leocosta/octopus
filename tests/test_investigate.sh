@@ -93,6 +93,24 @@ check "reveal gives the real value locally"     has "203.0.113.9" iv reveal ip-0
 check "files are readable by the owner only"    test "$(stat -c %a "$HOSTILE"/* 2>/dev/null | sort -u)" = 600
 check "no temporary store is left behind"       test -z "$(ls -d "${TMPDIR:-/tmp}"/octopus-investigate-* 2>/dev/null)"
 
+# --- logs written to mislead ------------------------------------------------------
+run "$LOGS/trick-text.ndjson"
+check "text in a message does not override the logged fields" test "$(summary_of)" = "$WANT"
+run "$LOGS/trick-forwarded.ndjson"
+check "forged forwarding hops do not split a client" test "$(verdict)" = "likely attack"
+run "$LOGS/trick-trace.ndjson"
+check "a fixed request id without answers hides nothing" contains "|200 calls" "$(sed 's/ in .*//' <<<"$OUTPUT"; field '"|%d calls" % max([e["total"] for e in f["evidence"]] or [0])')"
+run "$LOGS/trick-chars.ndjson"
+check "odd characters do not stop the analysis"  test "$(verdict)" = "likely attack"
+run "$LOGS/trick-always-200.ndjson"
+check "a login that always answers 200 is not called legitimate" test "$(verdict)" = "inconclusive"
+run "$LOGS/trick-200-text.ndjson"
+check "a failure in the text overrides a 200"    test "$(verdict)" = "likely attack"
+run "$LOGS/names-in-routes.ndjson"
+check "names and tokens in a route are masked"   test -z "$(grep -liE 'alice|marcelo|AbCdEf' "$LAST/findings.json" "$LAST/report.html")"
+t_reveal_escapes() { printf '{"user-01":"\\u001b[31mred"}' > "$LAST/identities.json"; [[ "$(iv reveal user-01 --id "$(basename "$LAST")")" == '\x1b[31mred' ]]; }
+check "reveal prints no terminal control codes"  t_reveal_escapes
+
 # --- the report -----------------------------------------------------------------
 t_inert() { ! grep -qiE '<script|<img|<b>|<link|src="|href="http|onerror=alert\([0-9]+\)>' "$HOSTILE/report.html"; }
 check "log text stays inert and the page self-contained" t_inert

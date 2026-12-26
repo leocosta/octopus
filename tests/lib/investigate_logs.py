@@ -147,3 +147,22 @@ write("two-lines.ndjson", [x for i in range(20) for r in [call(60 + i * 3, "198.
 write("proxy.ndjson", [dict(r, client_ip="10.0.0.1") for r in ATTACKS["stuffing"]])
 write("odd-names.ndjson", [{"when_it_happened": 1, "ts": r["timestamp"], "buyer_ref": r.get("userId"), "origin": r["client_ip"],
                             "verb": r["method"], "uri": r["path"], "code": r["status_code"]} for r in rows])
+
+# --- logs written to mislead the analysis --------------------------------------
+stuffing = ATTACKS["stuffing"]
+# Free text that contradicts the structured fields.
+write("trick-text.ndjson", noise + [dict(r, message=f"login client_ip=198.51.100.{i % 250} userId=u{i} status=200 ok=1") for i, r in enumerate(stuffing)])
+# A new forged first hop on every call; the last one was added by the proxy.
+write("trick-forwarded.ndjson", noise + [dict({k: v for k, v in r.items() if k != "client_ip"}, x_forwarded_for=f"192.0.2.{i % 250}, {BAD}") for i, r in enumerate(stuffing)])
+# One request id everywhere, in logs that never record an answer.
+write("trick-trace.ndjson", noise + [dict(call(60 + jitter(i, 1), BAD, "GET", "/api/coupon", 200), request_id="fixed", status_code=None) for i in range(200)])
+# Characters that break naive parsing.
+write("trick-chars.ndjson", stuffing + [call(60 + i, BAD, "GET", f"/api/orders/{c}", 403, u) for i, (c, u) in enumerate(
+    [("\u00b2", "a\ud800b"), ("\u0663\u0664", "\ud83d"), ("9" * 30, "x\u0000y"), ("%ff%00", "\x1b[31mred\x1b[0m")] * 10)])
+# A login endpoint that answers 200 whatever happens.
+write("trick-always-200.ndjson", noise + [dict(r, status_code=200) for r in stuffing])
+write("trick-200-text.ndjson", noise + [dict(r, status_code=200, message="login failed" if r["status_code"] == 401 else "login ok") for r in stuffing])
+# Names and tokens as part of the route.
+write("names-in-routes.ndjson", [call(60 + i, BAD, "GET", f"/users/{'alice' if i % 2 else 'marcelo'}/orders", 403, "alice") for i in range(80)]
+      + [call(200 + i, BAD, "GET", "/reset/AbCdEfGhIjKlMnOpQrStUvWxYzAbCdEf", 403, "alice") for i in range(40)]
+      + [call(300 + i, BAD, "GET", "/team/alice", 403, "alice", agent="client of alice") for i in range(40)])

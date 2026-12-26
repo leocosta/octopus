@@ -218,7 +218,7 @@ def is_sequential(db, signal):
     cond, args = where(signal)
     ids = sorted({int(r[0]) for r in db.execute(
         f"SELECT DISTINCT resource FROM events WHERE {cond} LIMIT 5000", args)
-        if r[0] and r[0].isdigit() and len(r[0]) < 19})
+        if re.fullmatch(r"[0-9]{1,18}", r[0] or "")})
     if len(ids) < 10 or len(ids) < 0.8 * min(signal["distinct"], 5000):
         return False
     return sum(b - a == 1 for a, b in zip(ids, ids[1:])) >= 0.8 * (len(ids) - 1)
@@ -233,6 +233,13 @@ def others_fail_too(db, signal):
     return row["n"] >= 20 and row["clients"] >= 5 and row["failed"] >= 0.5
 
 
+def failures_are_visible(db):
+    """Some login fails in these logs. Without one, "all succeeded" may only mean
+    that the endpoint answers 200 whatever happens."""
+    return db.execute(f"SELECT 1 FROM events WHERE is_auth=1 AND period=0 AND outcome IN "
+                      f"({','.join('?' * len(ev.LOGIN_FAILED))}) LIMIT 1", [*ev.LOGIN_FAILED]).fetchone() is not None
+
+
 def interpret(db, signal, baseline):
     """(corroborating observations, innocent patterns) for one signal.
 
@@ -244,6 +251,12 @@ def interpret(db, signal, baseline):
 
     def note(effect, title, detail):
         patterns.append({"effect": effect, "title": title, "detail": detail})
+
+    def note_logins_work(title, detail):
+        if failures_are_visible(db):
+            note("explains", title, detail)
+        else:
+            note("weakens", title, detail + " But no login fails anywhere in these logs, so they may not record failures.")
 
     if name == "success-after-failures":
         return ["a login succeeded right after the failures"], patterns
@@ -258,7 +271,7 @@ def interpret(db, signal, baseline):
         if failed >= 0.7:
             seen.append(f"{failed:.0%} of these logins failed")
         if name == "credential-stuffing" and share(outcomes, {ev.SUCCESS}) >= 0.8:
-            note("explains", "Shared address", "Almost every login succeeded, as when an office signs in behind one address.")
+            note_logins_work("Shared address", "Almost every login succeeded, as when an office signs in behind one address.")
         if signal["kind"] == "agent":
             note("weakens", "Shared browser", "Only the user agent links these logins, and many people share one. A login "
                  "outage looks the same.")
@@ -271,7 +284,7 @@ def interpret(db, signal, baseline):
                         else f"the server refused {failed:.0%} of the calls")
         if signal["is_auth"]:
             if share(outcomes, {ev.SUCCESS}) >= 0.8:
-                note("explains", "Working logins", "Almost every one of these calls succeeded.")
+                note_logins_work("Working logins", "Almost every one of these calls succeeded.")
             if others_fail_too(db, signal):
                 note("weakens", "Login outage", "Logins also fail for most other clients in the period.")
             if tried <= 1 and failed >= 0.5:
@@ -410,6 +423,20 @@ class Pseudonyms:
             self.names[(kind, value)] = f"{kind}-{self.counts[kind]:02d}"
         return self.names[(kind, value)]
 
+    def mask(self, text, db):
+        """Log text without the clients it may name: a user can be part of a
+        route or of a user agent."""
+        if not text:
+            return text
+        parts = [("{id}" if p and p != "{id}" and db.execute(
+            "SELECT 1 FROM events WHERE user=? LIMIT 1", (p.lower(),)).fetchone() else p) for p in text.split("/")] \
+            if text.startswith("/") else [text]
+        text = "/".join(parts)
+        for (_, value), name in self.names.items():
+            if len(value) >= 4 and value.lower() in text.lower() and value != text:
+                text = re.sub(r"(?<!\w)" + re.escape(value) + r"(?!\w)", lambda _: name, text, flags=re.I)
+        return text
+
     def table(self):
         return {name: value for (_, value), name in self.names.items()}
 
@@ -426,9 +453,9 @@ def cite(db, signal, names):
         last = db.execute(f"SELECT * FROM events WHERE {cond} ORDER BY ts DESC, id DESC LIMIT {half}", args).fetchall()
         rows += [r for r in reversed(last) if r["id"] not in {x["id"] for x in rows}]
     return [{"ref": f"F{r['file']}:L{r['line']}", "time": iso(r["ts"]), "source": r["source"], "method": r["method"],
-             "route": r["route"], "status": r["status"], "outcome": r["outcome"],
+             "route": names.mask(r["route"], db), "status": r["status"], "outcome": r["outcome"],
              "clients": [names.of(k, r[k]) for k in ("ip", "user", "session") if r[k]],
-             "agent": ev.redact(r["agent"]) if r["agent"] else None} for r in rows]
+             "agent": names.mask(ev.redact(r["agent"]), db) if r["agent"] else None} for r in rows]
 
 
 def measured(signal):
@@ -500,7 +527,7 @@ def build(db, args, normaliser, files, limits, routes, baseline):
             cited = cite(db, s, names)
             evidence.append({
                 "id": ref, "signal": s["type"], "label": LABELS[s["type"]], "client": name,
-                "also": [names.of(k, v) for k, v in s["also"]], "method": s["method"], "route": s["route"],
+                "also": [names.of(k, v) for k, v in s["also"]], "method": s["method"], "route": names.mask(s["route"], db),
                 "measured": measured(s), "limit": s["limit"], "total": s["total"], "from": iso(s["from"]), "to": iso(s["to"]),
                 "answers": {k: v for k, v in sorted(s["outcomes"].items(), key=lambda kv: -kv[1])},
                 "observations": s["seen"], "patterns": s["patterns"], "events": cited})
@@ -662,7 +689,8 @@ def cmd_reveal(args):
         table = json.load(fh)
     if args.name not in table:
         sys.exit(f"investigate: no '{args.name}' in this investigation")
-    print(table[args.name])
+    # The value came from a log: show control characters instead of sending them.
+    print("".join(c if c.isprintable() else c.encode("unicode_escape").decode() for c in table[args.name]))
 
 
 def main():

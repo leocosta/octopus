@@ -253,7 +253,8 @@ def render_investigation(findings, hypotheses):
     ident = table(["Identity", "Field", "Events", "Share"],
                   [(i["identity"], i["field"], i["events"], f"{i['share']:.0%}") for i in f["identification"]])
     if f["forwarded"]:
-        ident += '<p class="muted">Some addresses come from a forwarding header, which a client can forge.</p>'
+        ident += ('<p class="muted">Some addresses come from a forwarding header: the last public one is used, since a '
+                 "client can forge the others. Behind a CDN that may be the CDN; map its client address field with --map.</p>")
     body.append(section("How clients were identified", ident))
     cov = f["coverage"]
     files = table(["File", "Source", "Records", "Events", "Unreadable", "Out of period", "Merged", "From", "To"], [
