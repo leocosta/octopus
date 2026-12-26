@@ -166,3 +166,18 @@ write("trick-200-text.ndjson", noise + [dict(r, status_code=200, message="login 
 write("names-in-routes.ndjson", [call(60 + i, BAD, "GET", f"/users/{'alice' if i % 2 else 'marcelo'}/orders", 403, "alice") for i in range(80)]
       + [call(200 + i, BAD, "GET", "/reset/AbCdEfGhIjKlMnOpQrStUvWxYzAbCdEf", 403, "alice") for i in range(40)]
       + [call(300 + i, BAD, "GET", "/team/alice", 403, "alice", agent="client of alice") for i in range(40)])
+
+# More forged hops than a reader keeps, as text and as a list.
+hops = [f"192.0.2.{i % 250}" for i in range(400)]
+bare = [{k: v for k, v in r.items() if k != "client_ip"} for r in stuffing]
+write("trick-long-forwarded.ndjson", noise + [dict(r, x_forwarded_for=(", ".join(hops[i:] + [BAD]) if i % 2 else hops[i:] + [BAD])) for i, r in enumerate(bare)])
+write("trick-json-body.ndjson", noise + [dict(r, body=json.dumps({"status_code": 200, "client_ip": f"198.51.100.{i % 250}", "userId": f"u{i}"})) for i, r in enumerate(stuffing)])
+# The one login that works says "failed" in what the client controls.
+with open(os.path.join(OUT, "trick-agent.log"), "w") as fh:
+    for r in ATTACKS["brute-force-in"]:
+        fh.write(f'time={r["timestamp"]} client_ip={r["client_ip"]} userId={r["userId"]} method=POST path=/api/login status={r["status_code"]} user_agent="login failed"\n')
+write("two-tools-a.ndjson", [dict(r, request_id="fixed") for r in stuffing[:1]])
+write("two-tools-b.jsonl", [{"labels": {}, "timestamp": r["timestamp"], "line": json.dumps(dict(inner(r), request_id="fixed", userId=stuffing[0]["userId"]))} for r in stuffing[1:60]])
+# Always 200, except for one unrelated refusal elsewhere.
+write("trick-other-failure.ndjson", noise + [dict(r, status_code=200) for r in stuffing] + [call(70 + i, "198.51.100.90", "POST", "/oauth/token", 401) for i in range(3)])
+write("names-in-actions.ndjson", [{"timestamp": iso(T0 + i), "client_ip": BAD, "event": "blocked marcelo", "userId": "marcelo", "user_agent": "sync for marcelo"} for i in range(60)])

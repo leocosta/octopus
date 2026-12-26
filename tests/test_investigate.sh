@@ -108,6 +108,19 @@ run "$LOGS/trick-200-text.ndjson"
 check "a failure in the text overrides a 200"    test "$(verdict)" = "likely attack"
 run "$LOGS/names-in-routes.ndjson"
 check "names and tokens in a route are masked"   test -z "$(grep -liE 'alice|marcelo|AbCdEf' "$LAST/findings.json" "$LAST/report.html")"
+for name in long-forwarded json-body; do
+  run "$LOGS/trick-$name.ndjson"
+  check "trick-$name: the client is still one address" contains "accounts in" "$(grep '|ip-01|' <<<"$OUTPUT")"
+done
+run "$LOGS/trick-agent.log"
+check "a user agent cannot turn a login into a failure" contains "check-first|" "$OUTPUT"
+run "$LOGS/two-tools-a.ndjson" "$LOGS/two-tools-b.jsonl"
+check "a second tool repeating one request id adds its events" test "$(field 'f["period"]["events"]')" -ge 59
+run "$LOGS/trick-other-failure.ndjson"
+check "a failure on another route does not vouch for this one" test "$(verdict)" = "inconclusive"
+run "$LOGS/names-in-actions.ndjson"
+check "names in actions and user agents are masked" test -z "$(grep -li marcelo "$LAST/findings.json" "$LAST/report.html")"
+run "$LOGS/names-in-routes.ndjson"
 t_reveal_escapes() { printf '{"user-01":"\\u001b[31mred"}' > "$LAST/identities.json"; [[ "$(iv reveal user-01 --id "$(basename "$LAST")")" == '\x1b[31mred' ]]; }
 check "reveal prints no terminal control codes"  t_reveal_escapes
 

@@ -326,7 +326,9 @@ def parse_text(line):
     fields = {}
     for k, v in pairs if len(pairs) > 1 else []:  # the first wins: later ones may come from a value
         fields.setdefault(k, v[1:-1] if v[:1] == '"' else v)
-    fields.setdefault("message", line[:MAX_VALUE])
+    # The pairs already hold everything: the whole line would pass a user agent
+    # off as the application's own words.
+    fields.setdefault("message", "" if pairs and len(pairs) > 1 else line[:MAX_VALUE])
     return fields
 
 
@@ -341,6 +343,10 @@ def flatten(obj, prefix="", out=None, depth=0):
         path = _clean(f"{prefix}{key}"[:200])
         if isinstance(value, dict) and depth < MAX_DEPTH:
             flatten(value, path + ".", out, depth + 1)
+        elif _norm(str(key)) in FORWARDED and isinstance(value, (str, list)):
+            # Only the end counts, and a client can make the start any length.
+            text = ",".join(str(v) for v in value[-10:]) if isinstance(value, list) else value
+            out[path] = _clean(text[-MAX_VALUE:])
         elif isinstance(value, list):
             if value and isinstance(value[0], (str, int, float)):
                 out[path] = _clean(",".join(str(v) for v in value[:10])[:MAX_VALUE])
@@ -403,7 +409,10 @@ class Normaliser:
         if text[:1] == "{":
             ok, inner = _loads(text)
             if ok and isinstance(inner, dict):
-                fields.update(flatten(inner))
+                inner = flatten(inner)
+                if any(self._find(k, fields, index)[0] for k in ("user", "ip", "route", "status")):
+                    spare, inner = inner, {}      # a payload logged beside the request
+                fields.update(inner)
                 index = self._index(fields)
                 _, text = self._find("text", {**fields}, index)
                 text = str(text or "")
@@ -435,12 +444,15 @@ class Normaliser:
         route, resource = split_route(str(url)) if url else (action or None, None)
         status = int(found["status"][1]) if found["status"][1] else None
         words = f"{action} {text}"
+        said = LOGFMT.sub(" ", words[:LOGFMT_CHARS])   # without what the client supplied
+        for value in (found["agent"][1], found["user"][1], url):
+            said = said.replace(str(value), " ") if value else said
         is_auth = bool(AUTH.search(route or "") or (not url and AUTH.search(words)))
         if is_auth and route is None:
             route = "(login)"
 
         return {"ts": ts, "route": route, "method": method if method.isalpha() else "", "resource": resource,
-                "status": status, "outcome": outcome_of(status, words, is_auth), "is_auth": is_auth,
+                "status": status, "outcome": outcome_of(status, said if status else words, is_auth), "is_auth": is_auth,
                 "trace": str(found["trace"][1] or "")[:200] or None,
                 "identities": self._identities(found, fields, text)}
 
@@ -485,7 +497,7 @@ class Normaliser:
 
 SCHEMA = """
 CREATE TABLE events(id INTEGER PRIMARY KEY, period INT, ts REAL, file INT, line INT, source TEXT,
-  route TEXT, method TEXT, resource TEXT, status INT, outcome TEXT, is_auth INT, trace TEXT, joined INT DEFAULT 0,
+  route TEXT, method TEXT, resource TEXT, status INT, outcome TEXT, is_auth INT, trace TEXT, joined INT DEFAULT 0, copies TEXT DEFAULT '',
   user TEXT, session TEXT, ip TEXT, agent TEXT);
 CREATE INDEX by_trace ON events(trace) WHERE trace IS NOT NULL;
 CREATE TABLE seen(uid TEXT PRIMARY KEY) WITHOUT ROWID;
@@ -568,14 +580,14 @@ def _merge(db, event, source, period):
     known = row["outcome"] != UNKNOWN
     is_detail = event["route"] is None            # a line inside the request, not a call
     completes = not row["joined"] and known != (event["outcome"] != UNKNOWN)
-    is_copy = row["source"] != source and row["status"] == event["status"]
+    is_copy = row["source"] != source and row["status"] == event["status"] and source not in row["copies"].split()
     if not (is_detail or completes or is_copy):
         return False
     db.execute(
-        "UPDATE events SET joined=MAX(joined,?), route=COALESCE(route,?), resource=COALESCE(resource,?), method=COALESCE(NULLIF(method,''),?),"
+        "UPDATE events SET joined=MAX(joined,?), copies=copies||?, route=COALESCE(route,?), resource=COALESCE(resource,?), method=COALESCE(NULLIF(method,''),?),"
         " status=COALESCE(status,?), outcome=?, is_auth=MAX(is_auth,?), user=COALESCE(user,?),"
         " session=COALESCE(session,?), ip=COALESCE(ip,?), agent=COALESCE(agent,?) WHERE id=?",
-        (not is_detail, event["route"], event["resource"], event["method"], event["status"],
+        (not is_detail, f"{source} " if is_copy else "", event["route"], event["resource"], event["method"], event["status"],
          row["outcome"] if known else event["outcome"], event["is_auth"],
          ids.get("user"), ids.get("session"), ids.get("ip"), ids.get("agent"), row["id"]))
     return True

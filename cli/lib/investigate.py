@@ -233,11 +233,14 @@ def others_fail_too(db, signal):
     return row["n"] >= 20 and row["clients"] >= 5 and row["failed"] >= 0.5
 
 
-def failures_are_visible(db):
-    """Some login fails in these logs. Without one, "all succeeded" may only mean
-    that the endpoint answers 200 whatever happens."""
-    return db.execute(f"SELECT 1 FROM events WHERE is_auth=1 AND period=0 AND outcome IN "
-                      f"({','.join('?' * len(ev.LOGIN_FAILED))}) LIMIT 1", [*ev.LOGIN_FAILED]).fetchone() is not None
+def failures_are_visible(db, signal):
+    """These login routes do refuse credentials now and then. Otherwise "all
+    succeeded" may only mean that they answer 200 whatever happens."""
+    cond, args = where(signal)
+    refused = db.execute(
+        f"SELECT COUNT(*) FROM events WHERE period=0 AND is_auth=1 AND outcome IN (?,?) AND (method, route) IN"
+        f" (SELECT method, route FROM events WHERE {cond})", [ev.UNAUTHENTICATED, ev.FORBIDDEN, *args]).fetchone()[0]
+    return refused >= 2
 
 
 def interpret(db, signal, baseline):
@@ -253,10 +256,10 @@ def interpret(db, signal, baseline):
         patterns.append({"effect": effect, "title": title, "detail": detail})
 
     def note_logins_work(title, detail):
-        if failures_are_visible(db):
+        if failures_are_visible(db, signal):
             note("explains", title, detail)
         else:
-            note("weakens", title, detail + " But no login fails anywhere in these logs, so they may not record failures.")
+            note("weakens", title, detail + " But this route hardly ever refuses a login in these logs, so it may not record failures.")
 
     if name == "success-after-failures":
         return ["a login succeeded right after the failures"], patterns
@@ -425,15 +428,19 @@ class Pseudonyms:
 
     def mask(self, text, db):
         """Log text without the clients it may name: a user can be part of a
-        route or of a user agent."""
+        route, an action or a user agent."""
         if not text:
             return text
-        parts = [("{id}" if p and p != "{id}" and db.execute(
-            "SELECT 1 FROM events WHERE user=? LIMIT 1", (p.lower(),)).fetchone() else p) for p in text.split("/")] \
-            if text.startswith("/") else [text]
-        text = "/".join(parts)
-        for (_, value), name in self.names.items():
-            if len(value) >= 4 and value.lower() in text.lower() and value != text:
+
+        def is_user(word):
+            return len(word) >= 2 and db.execute("SELECT 1 FROM events WHERE user=? LIMIT 1", (word.lower(),)).fetchone()
+
+        if text.startswith("/"):
+            text = "/".join("{id}" if is_user(p) else p for p in text.split("/"))
+        else:
+            text = re.sub(r"[^\s/;,()]{4,}", lambda m: "[user]" if is_user(m.group()) else m.group(), text)
+        for (kind, value), name in self.names.items():
+            if kind != "agent" and len(value) >= 4:   # an agent is shown as text, already redacted
                 text = re.sub(r"(?<!\w)" + re.escape(value) + r"(?!\w)", lambda _: name, text, flags=re.I)
         return text
 
@@ -453,9 +460,9 @@ def cite(db, signal, names):
         last = db.execute(f"SELECT * FROM events WHERE {cond} ORDER BY ts DESC, id DESC LIMIT {half}", args).fetchall()
         rows += [r for r in reversed(last) if r["id"] not in {x["id"] for x in rows}]
     return [{"ref": f"F{r['file']}:L{r['line']}", "time": iso(r["ts"]), "source": r["source"], "method": r["method"],
-             "route": names.mask(r["route"], db), "status": r["status"], "outcome": r["outcome"],
+             "route": r["route"], "status": r["status"], "outcome": r["outcome"],
              "clients": [names.of(k, r[k]) for k in ("ip", "user", "session") if r[k]],
-             "agent": names.mask(ev.redact(r["agent"]), db) if r["agent"] else None} for r in rows]
+             "agent": ev.redact(r["agent"]) if r["agent"] else None} for r in rows]
 
 
 def measured(signal):
@@ -527,7 +534,7 @@ def build(db, args, normaliser, files, limits, routes, baseline):
             cited = cite(db, s, names)
             evidence.append({
                 "id": ref, "signal": s["type"], "label": LABELS[s["type"]], "client": name,
-                "also": [names.of(k, v) for k, v in s["also"]], "method": s["method"], "route": names.mask(s["route"], db),
+                "also": [names.of(k, v) for k, v in s["also"]], "method": s["method"], "route": s["route"],
                 "measured": measured(s), "limit": s["limit"], "total": s["total"], "from": iso(s["from"]), "to": iso(s["to"]),
                 "answers": {k: v for k, v in sorted(s["outcomes"].items(), key=lambda kv: -kv[1])},
                 "observations": s["seen"], "patterns": s["patterns"], "events": cited})
@@ -540,6 +547,11 @@ def build(db, args, normaliser, files, limits, routes, baseline):
         clients.append({"client": name, "verdict": case["verdict"], "confidence": case["confidence"],
                         "reason": case["reason"], "evidence": refs,
                         "capped": "The client is known only by a user agent or an internal address." if case["capped"] else None})
+
+    for e in evidence:                            # last, when every client has its name
+        e["route"] = names.mask(e["route"], db)
+        for event in e["events"]:
+            event["route"], event["agent"] = names.mask(event["route"], db), names.mask(event["agent"], db)
 
     top = ranked[0] if ranked else None
     span = db.execute("SELECT MIN(ts), MAX(ts), COUNT(*) FROM events WHERE period=0").fetchone()

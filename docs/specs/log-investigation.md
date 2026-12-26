@@ -125,8 +125,8 @@ says why.
 - Pairs found in free text only fill in what the record lacks; they never
   replace a logged field.
 - Lines are joined by request id only when they are two halves of one request.
-- A login that answers 200 with a failure in its text counts as failed. When no
-  login fails anywhere in the logs, "all succeeded" is not an explanation.
+- A login that answers 200 with a failure in its text counts as failed. When the
+  same route never refuses a login in the logs, "all succeeded" is not an explanation.
 - One unreadable record is counted and skipped.
 
 ### Detection
