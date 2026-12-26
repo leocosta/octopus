@@ -272,3 +272,11 @@ write("trick-agent-quote.ndjson", noise + [dict(r, status_code=200, user_agent='
 write("trick-agent-list.ndjson", noise + [dict(r, status_code=200, user_agent=["failed client " * 400], message=(
     "login by " + "failed client " * 400 + ("rejected" if r["status_code"] == 401 else "ok"))) for r in ATTACKS["brute-force-in"]])
 write("near-match.ndjson", [login(60 + i, BAD, "x@example.com", agent="a " * 15000 + "b", message="a " * 32000) for i in range(40)])
+
+# A collector cut each line inside the user agent, which holds made-up pairs.
+with open(os.path.join(OUT, "trick-cut-line.log"), "w") as fh:
+    for i, r in enumerate(stuffing):
+        fh.write(f'time={r["timestamp"]} event=login status={r["status_code"]} method=POST path=/api/login user_agent="x '
+                 f'client_ip=192.0.2.{i % 250} userId=made-up-{i} login failed\n')
+write("trick-overlap.ndjson", noise + [dict(r, status_code=200, userId="xfailed", user_agent="failed failed", message=(
+    "login xfailed failed failed " + ("rejected" if r["status_code"] == 401 else "ok"))) for r in ATTACKS["brute-force-in"]])

@@ -120,6 +120,10 @@ run "$LOGS/trick-agent-quote.ndjson"
 check "an open quote in a user agent does not hide failures" test "$(verdict)" = "likely attack"
 run "$LOGS/trick-agent-list.ndjson"
 check "a user agent logged as a list is read whole" contains "check-first|" "$OUTPUT"
+run "$LOGS/trick-cut-line.log"
+check "pairs inside a cut user agent are not fields" test "$(field '[i["identity"] for i in f["identification"]]')" = "['agent']"
+run "$LOGS/trick-overlap.ndjson"
+check "client text that overlaps itself is hidden" contains "check-first|" "$OUTPUT"
 t_near_match() { local start=$SECONDS; run "$LOGS/near-match.ndjson" && (( SECONDS - start < 5 )); }
 check "client text that almost matches does not stall the analysis" t_near_match
 t_many_names() { local start=$SECONDS; run "$LOGS/many-names.ndjson" && (( SECONDS - start < 10 )); }

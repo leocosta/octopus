@@ -20,6 +20,7 @@ from urllib.parse import parse_qsl, urlsplit
 MAX_LINE = 1_000_000
 MAX_VALUE = 2048             # what is kept of a value
 MAX_TEXT = 65536             # what is read of it
+MAX_RETRIES = 50
 MAX_DEPTH = 6
 MERGE_SECONDS = 60          # log lines of one request land within this span
 KINDS = ("user", "session", "ip", "agent")
@@ -202,14 +203,18 @@ def split_route(url):
     return redact("/".join(segments) or "/", 500), "/".join(ids)[:MAX_VALUE] or None
 
 
-def pairs_in(text):
+def pairs_in(text, is_cut=False):
     """The key=value pairs of a line as (start, start of the value, end, key), in
-    one pass: a value of any length costs no more than its length."""
+    one pass: a value of any length costs no more than its length. A quote left
+    open is an ordinary character in a message, but in a line of pairs it means
+    that the line was cut inside the value."""
     at = 0
     while m := PAIR_KEY.search(text, at):
-        # A quote left open is an ordinary character: it must not hide the rest.
-        value = QUOTED.match(text, m.end()) or BARE.match(text, m.end())
-        at = value.end()
+        quoted = QUOTED.match(text, m.end())
+        if quoted or not (is_cut and text[m.end()] == '"'):
+            at = (quoted or BARE.match(text, m.end())).end()
+        else:
+            at = len(text)
         yield m.start(), m.end(), at, m.group(1)
 
 
@@ -218,21 +223,23 @@ def _in_word(text, at):
     return 0 < at < len(text) and bool(re.match(r"\w\w", text[at - 1:at + 1]))
 
 
-def own_words(text, client_values=()):
+def own_words(text, client_values=(), is_cut=False):
     """What the application says in a line, without what the client supplied.
     Everything is located on the original text, so that removing one thing
     cannot change how the next is read."""
     hidden = bytearray(len(text))
-    for start, value_at, end, key in pairs_in(text):
+    for start, value_at, end, key in pairs_in(text, is_cut):
         end = value_at if _norm(key) in RESULT_KEYS else end
         hidden[start:end] = b"\1" * (end - start)
     for value in client_values:
         value = str(value or "")
-        at = text.find(value) if re.search(r"\w", value) else -1
+        at, retries = text.find(value) if re.search(r"\w", value) else -1, 0
         while at >= 0:
             end = at + len(value)
             if not (_in_word(text, at) or _in_word(text, end)):   # "fail" is not part of "failed"
                 hidden[at:end] = b"\1" * len(value)
+            elif retries < MAX_RETRIES:           # the real one may overlap this one
+                retries, end = retries + 1, at + 1
             at = text.find(value, end)
     # One space per hidden run: the text is cut later, and what the client sent
     # must not use up that room.
@@ -364,12 +371,12 @@ def parse_text(line):
         ip, user, when, method, url, status, agent = m.groups()
         return {"message": "", "client_ip": ip, "user": user, "time": when, "method": method,
                 "url": url, "status": status, "user_agent": agent or ""}
-    pairs = [(key, line[at:end]) for _, at, end, key in pairs_in(line)]
+    pairs = [(key, line[at:end]) for _, at, end, key in pairs_in(line, is_cut=True)]
     fields = {}
     for k, v in pairs if len(pairs) > 1 else []:  # the first wins: later ones may come from a value
-        fields.setdefault(k, v[1:-1] if v[:1] == '"' else v)
+        fields.setdefault(k, v[1:].removesuffix('"') if v[:1] == '"' else v)
     # The whole line would pass a user agent off as the application's words.
-    fields.setdefault("message", own_words(line).strip() if fields else line[:MAX_TEXT])
+    fields.setdefault("message", own_words(line, is_cut=True).strip() if fields else line[:MAX_TEXT])
     return fields
 
 
