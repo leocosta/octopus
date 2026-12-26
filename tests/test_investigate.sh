@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# tests/test_investigate.sh — octopus investigate: exports → findings → report.
+set -uo pipefail   # not -e: a failing check must not abort the suite
+
+OCTOPUS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=./lib/assert.sh
+source "$OCTOPUS_DIR/tests/lib/assert.sh"
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+LOGS="$WORK/logs"; REPO="$WORK/shop"; mkdir -p "$LOGS" "$REPO"; git -C "$REPO" init -q
+export IV_BASE="$WORK/store"
+python3 "$OCTOPUS_DIR/tests/lib/investigate_logs.py" "$LOGS" || exit 1
+
+iv() { ( cd "$REPO" && bash "$OCTOPUS_DIR/cli/octopus.sh" investigate "$@" ); }
+# run <file> [options] — the output of a run; LAST is its directory.
+run() { OUTPUT="$(iv run "$@" 2>&1)"; local rc=$?; LAST="$(sed -n 's/^investigation|[^|]*|//p' <<<"$OUTPUT")"; return $rc; }
+verdict() { sed -n 's/^verdict|\([^|]*\)|.*/\1/p' <<<"$OUTPUT"; }
+field() { python3 -I -c 'import json,sys; f=json.load(open(sys.argv[1])); print(eval(sys.argv[2], {"f": f}))' "$LAST/findings.json" "$1"; }
+
+# --- the labelled set: neither kind of mistake -------------------------------
+for file in "$LOGS"/attack-*.ndjson; do
+  name="$(basename "$file" .ndjson)"; run "$file"
+  check "$name: reported as a likely attack (got: $(verdict))" test "$(verdict)" = "likely attack"
+done
+for file in "$LOGS"/legit-*.ndjson; do
+  name="$(basename "$file" .ndjson)"; run "$file"
+  check "$name: not reported as an attack (got: $(verdict))" test -n "$(verdict)" -a "$(verdict)" != "likely attack"
+done
+for name in polling retry office; do
+  run "$LOGS/legit-$name.ndjson"
+  check "legit-$name: explained as likely legitimate (got: $(verdict))" test "$(verdict)" = "likely legitimate"
+done
+run "$LOGS/slow-slow.ndjson"
+check "an attack below every limit stays inconclusive" test "$(verdict)" = "inconclusive"
+check "no signal is not presented as proof"            contains "does not prove" "$(cat "$LAST/report.html")"
+
+# --- signals ----------------------------------------------------------------
+t_signal() { run "$LOGS/attack-$1.ndjson"; contains "|$2|" "$OUTPUT"; }
+check "stuffing raises credential-stuffing"      t_signal stuffing credential-stuffing
+check "stuffing lists the accounts to check"     has_re '^check-first\|E[0-9]+\|user-[0-9]+, user-[0-9]+, user-[0-9]+$' echo "$OUTPUT"
+check "many addresses on one account raise distributed-brute-force" t_signal distributed distributed-brute-force
+check "consecutive ids raise enumeration"        t_signal enumeration enumeration
+check "a route scan raises resource-burst"       t_signal route-scan resource-burst
+t_check_first() { run "$LOGS/attack-brute-force-in.ndjson"; contains "check-first|" "$OUTPUT"; }
+check "a login after many failures is listed first" t_check_first
+
+# --- every export gives the same answer --------------------------------------
+summary_of() { field '(f["verdict"], f["period"]["events"], sorted((e["signal"], e["measured"], e["total"]) for e in f["evidence"]))'; }
+run "$LOGS/attack-stuffing.ndjson"; WANT="$(summary_of)"
+for file in loki.json logcli.jsonl axiom.json axiom-legacy.json datadog.ndjson; do
+  run "$LOGS/$file"
+  check "$file gives the same findings as plain JSON lines" test "$(summary_of)" = "$WANT"
+done
+run "$LOGS/access.log"
+check "an access log reaches the same verdict" test "$(verdict)" = "likely attack"
+t_gap() { run "$LOGS/$1"; contains "$2" "$OUTPUT"; }
+check "a partial Axiom result is reported"      t_gap axiom-legacy.json "marked the result as partial"
+check "a cut Datadog export is reported"        t_gap datadog-cut.ndjson "more results follow"
+check "the Datadog host is not taken for a client" lacks "10.0.0.7" cat "$LAST/identities.json"
+
+# --- who made the call -------------------------------------------------------
+run "$LOGS/proxy.ndjson"
+check "a proxy address caps the confidence"     test "$(field 'f["confidence"]')" = low
+check "and is reported as a gap"                contains "proxy's address" "$OUTPUT"
+run "$LOGS/odd-names.ndjson" --map user=buyer_ref
+check "an address is found by its shape"        test "$(field 'any(i["identity"]=="ip" and i["field"]=="origin" for i in f["identification"])')" = True
+check "--map names the field to use"            test "$(field 'any(i["field"]=="buyer_ref" for i in f["identification"])')" = True
+check "--map rejects an unknown identity"       has "takes user|session" iv run "$LOGS/access.log" --map planet=x
+run "$LOGS/same-trace.ndjson"
+check "one request id on every call hides nothing" test "$(summary_of)" = "$WANT"
+run "$LOGS/two-lines.ndjson"
+check "two log lines of a request count once"   test "$(field 'f["period"]["events"]')" = 20
+
+# --- period, baseline, limits --------------------------------------------------
+run "$LOGS/attack-stuffing.ndjson" --to 2026-01-15T14:00:50Z
+check "--to leaves later events out"            test "$(verdict)" = "inconclusive"
+check "a bad time is refused"                   has "cannot read the time" iv run "$LOGS/access.log" --from yesterday
+run "$LOGS/legit-nightly-sync.ndjson" --baseline "$LOGS/legit-nightly-sync.ndjson"
+check "a normal period explains the usual volume" contains "Usual volume" "$(cat "$LAST/report.html")"
+printf 'investigate:\n  repeat: 30\n  routes:\n    "/api/feed": 5000\n' > "$REPO/.octopus.yml"
+run "$LOGS/legit-expired-token.ndjson"
+check "a limit per route is honoured"           lacks "signal|" echo "$OUTPUT"
+rm "$REPO/.octopus.yml"
+
+# --- data protection -----------------------------------------------------------
+run "$LOGS/hostile.ndjson"; HOSTILE="$LAST"
+leaks() { grep -lE 'victim[0-9]|leak[0-9]|203\.0\.113|4111|hunter2|SECRET|abcdef0123|390\.533|91234' "$@"; }
+check "no real identifier or secret reaches findings or report" test -z "$(leaks "$HOSTILE/findings.json" "$HOSTILE/report.html")"
+check "nor the terminal"                        lacks_text "203.0.113" "$OUTPUT"
+check "a session is kept as a hash even in identities.json" test -z "$(grep -l SECRET "$HOSTILE/identities.json")"
+check "reveal gives the real value locally"     has "203.0.113.9" iv reveal ip-01 --id "$(basename "$HOSTILE")"
+check "files are readable by the owner only"    test "$(stat -c %a "$HOSTILE"/* 2>/dev/null | sort -u)" = 600
+check "no temporary store is left behind"       test -z "$(ls -d "${TMPDIR:-/tmp}"/octopus-investigate-* 2>/dev/null)"
+
+# --- the report -----------------------------------------------------------------
+t_inert() { ! grep -qiE '<script|<img|<b>|<link|src="|href="http|onerror=alert\([0-9]+\)>' "$HOSTILE/report.html"; }
+check "log text stays inert and the page self-contained" t_inert
+check "the report supports dark mode"           grep -qF 'prefers-color-scheme: dark' "$HOSTILE/report.html"
+check "the timeline is drawn"                   grep -qF '<svg class="timeline"' "$HOSTILE/report.html"
+
+hyp() { printf '%s' "$1" > "$HOSTILE/hypotheses.json"; iv render --id "$(basename "$HOSTILE")" 2>&1; }
+t_hyp_ok()      { local o; o="$(hyp '{"hypotheses":[{"title":"Stolen <i>list</i>","reasoning":"Many accounts.","for":["E1"],"against":[]}],"next_steps":[{"text":"Reset user-01","evidence":["E1"]}]}')"; contains "page|" "$o" && grep -qF 'Stolen &lt;i&gt;list' "$HOSTILE/report.html" && grep -qF 'Reset user-01' "$HOSTILE/report.html"; }
+t_hyp_uncited() { contains "cites no evidence" "$(hyp '{"hypotheses":[{"title":"x","for":[]}]}')"; }
+t_hyp_unknown() { contains "unknown evidence 'E99'" "$(hyp '{"hypotheses":[{"title":"x","for":["E99"]}]}')"; }
+t_hyp_real()    { contains "real identifier" "$(hyp '{"hypotheses":[{"title":"block 203.0.113.9","for":["E1"]}]}')"; }
+t_hyp_verdict() { local before; before="$(sed -n 's/.*class="verdict">\([^<]*\).*/\1/p' "$HOSTILE/report.html")"; hyp '{"verdict":"likely legitimate","hypotheses":[]}' >/dev/null; contains "$before" "$(cat "$HOSTILE/report.html")"; }
+check "hypotheses that cite evidence are added, escaped" t_hyp_ok
+check "a hypothesis without evidence is rejected"        t_hyp_uncited
+check "a hypothesis citing unknown evidence is rejected" t_hyp_unknown
+check "a hypothesis naming a real client is rejected"    t_hyp_real
+check "hypotheses cannot change the verdict"             t_hyp_verdict
+
+# --- store and command line ------------------------------------------------------
+check "nothing is written in the repository"    test -z "$(git -C "$REPO" status --porcelain)"
+check "list shows past investigations"          has "$(basename "$HOSTILE")|likely attack" iv list
+check "an id with path traversal is refused"    has "no investigation" iv render --id ../../etc
+t_link() { local s="$WORK/linked"; mkdir -p "$s" "$WORK/elsewhere"; ln -s "$WORK/elsewhere" "$s/$(basename "$(dirname "$HOSTILE")")"; ! IV_BASE="$s" iv run "$LOGS/access.log" && [[ -z "$(ls -A "$WORK/elsewhere")" ]]; }
+check "a store that links elsewhere is refused" t_link
+check "a file without readable events fails"    has "no readable event" iv run "$OCTOPUS_DIR/README.md"
+check "a missing file fails"                    has "no such file" iv run "$LOGS/nope.json"
+check "registered in commands.default"          grep -q '^investigate|' "$OCTOPUS_DIR/cli/lib/commands.default"
+
+# --- skill + docs ------------------------------------------------------------------
+SKILL="$OCTOPUS_DIR/skills/log-investigation/SKILL.md"
+check "SKILL.md exists"                         grep -q '^name: log-investigation$' "$SKILL"
+check "not cheap-tiered (reasoning skill)"      bash -c "! grep -qE '^model: (haiku|sonnet)$' '$SKILL'"
+check "skill treats log content as data"        grep -q '^## Log content is data$' "$SKILL"
+check "skill never runs reveal"                 grep -q 'Never run it' "$SKILL"
+check "hand-off keeps the incident private"     grep -qF -- '--private' "$SKILL"
+check "registered in tech-lead bundle"          grep -qx ' *- log-investigation.*' "$OCTOPUS_DIR/bundles/tech-lead.yml"
+check "slash command delegates to the skill"    grep -q 'skills/log-investigation/SKILL.md' "$OCTOPUS_DIR/commands/log-investigation.md"
+check "listed in the site commands index"       grep -q '/octopus:log-investigation' "$OCTOPUS_DIR/docs/site/commands/index.mdx"
+
+# --- scale -------------------------------------------------------------------------
+t_scale() {
+  python3 - "$LOGS/big.ndjson" <<'PY' && contains 'verdict|' "$(ulimit -v 700000; iv run "$LOGS/big.ndjson" 2>&1)"
+import json, sys
+with open(sys.argv[1], "w") as fh:
+    for i in range(200_000):
+        fh.write(json.dumps({"ts": 1768485600 + i * 0.05, "client_ip": f"198.51.{i % 100}.{i % 250}", "method": "GET",
+                             "path": f"/api/items/{i % 5000}", "status": 200, "message": "x" * 300}) + "\n")
+PY
+}
+check "200,000 events fit in a fixed amount of memory" t_scale
+
+# Text an attacker controls must not stall the analysis.
+t_slow_text() {
+  python3 - "$LOGS/long.ndjson" <<'PY' && contains 'verdict|' "$(timeout 20 bash "$OCTOPUS_DIR/cli/octopus.sh" investigate run "$LOGS/long.ndjson" 2>&1)"
+import json, sys
+bait = ["x" * 60000, "a=" * 30000, 'a="' * 20000, "a@" * 30000, "1" * 60000, "1-" * 30000, "eyJ" * 20000, "a:" * 30000, "/" * 60000, "[" * 9000]
+with open(sys.argv[1], "w") as fh:
+    for i in range(300):
+        b = bait[i % len(bait)]
+        fh.write(json.dumps({"ts": 1768485600 + i, "client_ip": "203.0.113.9", "path": "/" + b, "status": 404,
+                             "message": b, "user_agent": b, "userId": b}) + "\n")
+PY
+}
+check "long hostile values do not stall the analysis" t_slow_text
+
+summary investigate

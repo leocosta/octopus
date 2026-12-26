@@ -1,0 +1,29 @@
+---
+title: log-investigation
+description: "Diagnose from exported logs whether a behaviour was an attack, with evidence, a computed verdict and an HTML report."
+---
+
+`/octopus:log-investigation` answers "was this an attack?" from logs you exported
+from Loki, Axiom or Datadog.
+
+## What it does
+
+It runs `octopus investigate` over the files, which finds the unusual behaviour,
+looks for innocent explanations and computes the verdict without AI. The
+assistant then adds hypotheses and next steps that cite that evidence, and renders
+the report.
+
+The signals, the meaning of each verdict and what the AI can see are on the
+[log-investigation skill page](/octopus/skills/log-investigation/).
+
+## Usage & parameters
+
+```
+/octopus:log-investigation <exported file>... [what looked suspicious, and when]
+```
+
+The report is written to `~/.config/octopus/investigations/`, never to the
+repository. The same work is available from the shell with
+`octopus investigate run`, `render`, `reveal` and `list`.
+
+[Source: `commands/log-investigation.md`](https://github.com/leocosta/octopus/blob/main/commands/log-investigation.md)
