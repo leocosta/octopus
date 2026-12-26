@@ -257,3 +257,12 @@ with open(os.path.join(OUT, "trick-long-agent.log"), "w") as fh:
     for r in stuffing:
         fh.write(f'time={r["timestamp"]} client_ip={r["client_ip"]} userId={r["userId"]} event=login status=200 '
                  f'user_agent="{"x" * 2040}" result={"failed" if r["status_code"] == 401 else "ok"}\n')
+
+# Client text longer than any reader would keep, before the result of the login.
+for name, long_text in (("spaced", "my client " * 300), ("huge", "my client " * 1500), ("open", "x" * 50)):
+    with open(os.path.join(OUT, f"trick-agent-{name}.log"), "w") as fh:
+        for r in stuffing:
+            fh.write(f'time={r["timestamp"]} client_ip={r["client_ip"]} userId={r["userId"]} event=login status=200 '
+                     f'user_agent="{long_text}" result={"failed" if r["status_code"] == 401 else "ok"}{" note=" + chr(34) + "cut" if name == "open" else ""}\n')
+write("trick-agent-message.ndjson", noise + [dict(r, status_code=200, user_agent="failed client " * 400, message=(
+    "login by " + "failed client " * 400 + ("rejected" if r["status_code"] == 401 else "ok"))) for r in ATTACKS["brute-force-in"]])

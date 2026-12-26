@@ -110,6 +110,12 @@ for name in error-param agent-words; do
 done
 run "$LOGS/trick-long-agent.log"
 check "a long user agent does not push the result out of sight" test "$(verdict)" = "likely attack"
+for name in spaced huge open; do
+  run "$LOGS/trick-agent-$name.log"
+  check "a user agent ($name) does not hide the result" test "$(verdict)" = "likely attack"
+done
+run "$LOGS/trick-agent-message.ndjson"
+check "a long user agent quoted in a message does not hide it" contains "check-first|" "$OUTPUT"
 t_many_names() { local start=$SECONDS; run "$LOGS/many-names.ndjson" && (( SECONDS - start < 10 )); }
 check "names of many sizes do not stall the report"  t_many_names
 hints() { run "$LOGS/$1.ndjson"; field 'sum(len(e["hints"]) for e in f["evidence"])'; }

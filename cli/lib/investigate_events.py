@@ -18,7 +18,8 @@ import sqlite3
 from urllib.parse import parse_qsl, urlsplit
 
 MAX_LINE = 1_000_000
-MAX_VALUE = 2048
+MAX_VALUE = 2048             # what is kept of a value
+MAX_TEXT = 65536             # what is read of it
 MAX_DEPTH = 6
 MERGE_SECONDS = 60          # log lines of one request land within this span
 KINDS = ("user", "session", "ip", "agent")
@@ -55,10 +56,9 @@ PLACEHOLDERS = {"", "-", "null", "none", "nil", "undefined", "anonymous", "unkno
 ACCESS_LOG = re.compile(
     r'^(\S+) \S+ (\S+) \[([^\]]+)\] "([A-Z]+) (\S+)[^"]*" (\d{3}) \S+(?: "[^"]*" "([^"]*)")?')
 REQUEST_LINE = re.compile(r"^([A-Z]{3,7}) (\S+)")
-# Bounded, and only from the start of a word: a long value must not cost more
-# than its length.
-LOGFMT = re.compile(r'(?<![\w.\-])([A-Za-z_][\w.\-]{0,80})=("(?:[^"\\]|\\.){0,2048}"|\S+)')
-LOGFMT_CHARS = 8192
+PAIR_KEY = re.compile(r"(?<![\w.\-])([A-Za-z_][\w.\-]{0,80})=(?=\S)")
+QUOTED = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*(?:"|\\?\Z)', re.S)     # a quote left open runs to the end
+BARE = re.compile(r"\S+")
 EMAIL = re.compile(r"[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9.\-]{1,190}\.[A-Za-z]{2,24}")
 IPV4 = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w.])")
 AUTH = re.compile(
@@ -202,15 +202,24 @@ def split_route(url):
     return redact("/".join(segments) or "/", 500), "/".join(ids)[:MAX_VALUE] or None
 
 
+def pairs_in(text):
+    """The key=value pairs of a line as (start, start of the value, end, key), in
+    one pass: a value of any length costs no more than its length."""
+    at = 0
+    while m := PAIR_KEY.search(text, at):
+        value = (QUOTED if text[m.end()] == '"' else BARE).match(text, m.end())
+        at = value.end()
+        yield m.start(), m.end(), at, m.group(1)
+
+
 def own_words(text, client_values=()):
     """What the application says in a line, without what the client supplied.
     Everything is located on the original text, so that removing one thing
     cannot change how the next is read."""
-    text = text[:LOGFMT_CHARS]
     hidden = bytearray(len(text))
-    for m in LOGFMT.finditer(text):
-        end = m.start(2) if _norm(m.group(1)) in RESULT_KEYS else m.end()
-        hidden[m.start():end] = b"\1" * (end - m.start())
+    for start, value_at, end, key in pairs_in(text):
+        end = value_at if _norm(key) in RESULT_KEYS else end
+        hidden[start:end] = b"\1" * (end - start)
     for value in client_values:
         value = str(value or "")
         if re.search(r"\w", value):              # whole words only: "fail" is not part of "failed"
@@ -348,12 +357,12 @@ def parse_text(line):
         ip, user, when, method, url, status, agent = m.groups()
         return {"message": "", "client_ip": ip, "user": user, "time": when, "method": method,
                 "url": url, "status": status, "user_agent": agent or ""}
-    pairs = LOGFMT.findall(line[:LOGFMT_CHARS]) if "=" in line else []
+    pairs = [(key, line[at:end]) for _, at, end, key in pairs_in(line)]
     fields = {}
     for k, v in pairs if len(pairs) > 1 else []:  # the first wins: later ones may come from a value
         fields.setdefault(k, v[1:-1] if v[:1] == '"' else v)
     # The whole line would pass a user agent off as the application's words.
-    fields.setdefault("message", own_words(line).strip() if fields else line[:MAX_VALUE])
+    fields.setdefault("message", own_words(line).strip() if fields else line[:MAX_TEXT])
     return fields
 
 
@@ -376,7 +385,7 @@ def flatten(obj, prefix="", out=None, depth=0):
             if value and isinstance(value[0], (str, int, float)):
                 out[path] = _clean(",".join(str(v) for v in value[:10])[:MAX_VALUE])
         elif value is not None and not isinstance(value, dict):
-            out[path] = value if isinstance(value, (int, float)) else _clean(str(value)[:MAX_VALUE])
+            out[path] = value if isinstance(value, (int, float)) else _clean(str(value)[:MAX_TEXT])
     return out
 
 
