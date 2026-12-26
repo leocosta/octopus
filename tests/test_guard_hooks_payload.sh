@@ -225,6 +225,12 @@ t_secrets_staged_by_command() {
              'find . -name a.js -exec git add {} \; && git commit -m x' \
              'out=$(git add a.js) && git commit -m x' \
              '(cd sub && ls) && git add a.js && git commit -m x' \
+             'echo a.js | xargs git add sub/b.js && git commit -m x' \
+             'echo a.js | xargs -I% git add % && git commit -m x' \
+             'echo a.js | xargs git commit -m x' \
+             'git add sub/b.js && eval "git add a.js" && git commit -m x' \
+             'git add sub/b.js && x=$(git add a.js) && git commit -m x' \
+             '(cd sub && ls) && cd sub && git add ../a.js && git commit -m x' \
              'bash -c "git add a.js && git commit -m x"' 'git -c alias.ci="commit -a" ci -m x'; do
     (cd "$r" && run_hook detect-secrets "$cmd") | grep -qx 'rc=2' || { echo "  not blocked: $cmd"; bad=1; }
   done
@@ -247,6 +253,8 @@ t_secrets_scope_is_tight() {
   for cmd in 'git commit -m x' 'git add a.js && git commit -m x' 'git commit -m x a.js' \
              'git add a.js .gitignore && git commit -m "add sub/b.js"' \
              $'git add a.js && git commit -m "$(cat <<\'EOF\'\nfix(x): y\nEOF\n)"' \
+             'git add a.js && git commit -m "explain git add $(date)"' \
+             $'git add a.js && git commit -m "$(cat <<\'EOF\'\nrun git add first\nEOF\n)"' \
              'git commit -m x && git add sub/b.js' 'git add sub/b.js' 'cd sub && git commit -m x ../a.js'; do
     (cd "$r" && run_hook detect-secrets "$cmd") | grep -qx 'rc=0' || { echo "  wrongly blocked: $cmd"; bad=1; }
   done

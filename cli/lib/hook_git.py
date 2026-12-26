@@ -386,6 +386,8 @@ def invocations(command, cwd=".", env=None, depth=0):
         dash = GIT_DASH.fullmatch(posixpath.basename(rest[0].replace("\\", "/")).lower())
         if dash:                         # git-commit … == git commit …
             rest, ridx = ["git", dash.group(1)] + rest[1:], [ridx[0]] + ridx
+        # `xargs git add x`: more arguments arrive that the text does not show.
+        fed = any(posixpath.basename(t) in ("xargs", "parallel") for t in seg[:len(seg) - len(rest) + 1])
         config, gcwd, j = [], cwd, 1
         while j < len(rest) and rest[j].startswith("-"):
             opt = rest[j]
@@ -410,7 +412,7 @@ def invocations(command, cwd=".", env=None, depth=0):
         # literal floor can exempt exactly those tokens; None when nested
         # (bash -c, a heredoc script), whose words are not in that stream.
         yield {"env": local, "config": config, "cwd": gcwd,
-               "sub": rest[j], "args": rest[j + 1:], "depth": depth,
+               "sub": rest[j], "args": rest[j + 1:], "depth": depth, "fed": fed,
                "arg_idx": ridx[j + 1:] if depth == 0 and None not in ridx else None}
 
 
@@ -850,10 +852,35 @@ TEXT_COMMIT = re.compile(r"\bgit\b[^;&|\n]*\bcommit\b")
 TEXT_COMMIT_ALL = re.compile(r"\bcommit\b[^;&|\n]*\s(--all\b|-[a-zA-Z]*a)")
 
 
+def _runnable_text(command, invs):
+    """The command without what is provably data: commit message values and
+    heredoc bodies read by cat."""
+    try:
+        tokens = _tokens(_scan(command))
+    except ParseError:
+        return command
+    exempt = {inv["arg_idx"][r] for inv in invs or []
+              if inv["sub"] == "commit" and inv["arg_idx"] is not None
+              for r in _commit_scan(inv["args"])[1]}
+    return "\n".join([" ".join(t for n, t in enumerate(tokens) if n not in exempt)]
+                     + _code_bodies(command))
+
+
+def _moves_in_subshell(command):
+    """A `( cd x … )` restores the directory when it closes, which the parser
+    does not model: every directory it computed is then a guess."""
+    try:
+        tokens = _tokens(_scan(command))
+    except ParseError:
+        return True
+    return "(" in tokens and bool({"cd", "pushd", "popd"} & set(tokens))
+
+
 def _commit_scopes(invs, command, opaque):
     """Yield (directory, ls-files selection, pathspecs) for what the command
     moves from the working copy into a commit."""
-    staged, has_commit, has_add = [], False, False
+    staged, has_commit, parsed_adds = [], False, 0
+    unsure_where = _moves_in_subshell(command)
     for inv in invs or []:
         where = inv["cwd"]
         sub, args = inv["sub"], inv["args"]
@@ -863,7 +890,7 @@ def _commit_scopes(invs, command, opaque):
             sub, args, body = words[0], words[1:] + args, ""
         scopes = []
         if sub in ("add", "stage"):
-            has_add = True
+            parsed_adds += 1
             scopes.append(_add_pathspecs(args))
         elif sub == "commit":
             scopes.append((TRACKED, _commit_pathspecs(args)))
@@ -872,22 +899,23 @@ def _commit_scopes(invs, command, opaque):
         elif "commit" in body or body == UNKNOWN_ALIAS:
             scopes.append((TRACKED, [WHOLE_REPO]))
         for select, paths in scopes:
-            if not paths:
+            if not paths and not inv["fed"]:
                 continue
-            staged.append((where or ".", select, paths if where else [WHOLE_REPO]))
-            # A subshell `( cd x … )` restores the directory when it closes,
-            # which the parser does not model: list from here too.
-            if where not in (None, ".") and "(" in command:
+            if where is None or unsure_where or inv["fed"]:
+                paths = [WHOLE_REPO]
+            staged.append((where or ".", select, paths))
+            if unsure_where and where not in (None, "."):
                 staged.append((".", select, paths))
         if sub == "commit" or "commit" in body or body == UNKNOWN_ALIAS:
             has_commit = True
             yield from staged                 # an add after the last commit stays out
             staged = []
-    if (invs is None or opaque) and TEXT_COMMIT.search(command) and not (has_commit and has_add):
-        # The parser may have missed the commit or the add: decide on the text.
-        if TEXT_ADD.search(command):
+    if (invs is None or opaque) and TEXT_COMMIT.search(command):
+        # The parser may have missed the commit or an add: decide on the text.
+        text = _runnable_text(command, invs)
+        if len(TEXT_ADD.findall(text)) > parsed_adds:
             yield ".", TRACKED_AND_NEW, [WHOLE_REPO]
-        elif not has_commit and TEXT_COMMIT_ALL.search(command):
+        elif not has_commit and TEXT_COMMIT_ALL.search(text):
             yield ".", TRACKED, [WHOLE_REPO]
 
 
