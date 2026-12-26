@@ -847,10 +847,12 @@ def _add_pathspecs(args):
 COMMIT_LONG_FROM_DISK = ("--all", "--patch", "--interactive", "--pathspec-from-file")
 TRACKED = ["-c"]
 TRACKED_AND_NEW = ["-c", "-o", "--exclude-standard"]
-TEXT_ADD = re.compile(r"\bgit\b[^;&|\n()`]*?\b(add|stage)\b")
-TEXT_COMMIT = re.compile(r"\bgit\b[^;&|\n()`]*?\bcommit\b")
+# From `git` to its subcommand, over options such as `-C $(pwd)`.
+TO_SUB = r"\bgit\b(?:\$ ?\([^()]*\)|`[^`]*`|[^;&|\n()`])*?"
+TEXT_ADD = re.compile(TO_SUB + r"\b(add|stage)\b")
+TEXT_COMMIT = re.compile(TO_SUB + r"\bcommit\b")
 # A message that runs git, unlike the usual `-m "$(cat <<'EOF' … EOF)"`.
-RUNS_GIT = re.compile(r"(\$\(|`)\s*git\b")
+RUNS_GIT = re.compile(r"(\$\(|`)(?!\s*cat\s*<<)[^)`]*\bgit\b")
 TEXT_COMMIT_ALL = re.compile(r"\bcommit\b[^;&|\n]*\s(--all\b|-[a-zA-Z]*a)")
 
 
@@ -883,7 +885,7 @@ def _moves_in_subshell(command):
 def _commit_scopes(invs, command, opaque):
     """Yield (directory, ls-files selection, pathspecs) for what the command
     moves from the working copy into a commit."""
-    staged, parsed_commits, parsed_adds = [], 0, 0
+    staged, has_commit, parsed_commits, parsed_adds = [], False, 0, 0
     unsure_where = _moves_in_subshell(command)
     for inv in invs or []:
         where = inv["cwd"]
@@ -911,17 +913,18 @@ def _commit_scopes(invs, command, opaque):
             if unsure_where and where not in (None, "."):
                 staged.append((".", select, paths))
         if sub == "commit" or "commit" in body or body == UNKNOWN_ALIAS:
-            parsed_commits += 1
+            has_commit = True
+            parsed_commits += inv["sub"] == "commit"
             yield from staged                 # an add after the last commit stays out
             staged = []
-    if (invs is None or opaque) and TEXT_COMMIT.search(command):
+    if (invs is None or opaque) and re.search(r"\bgit\b[^;&|\n]*\bcommit\b", command):
         # The parser may have missed the commit or an add: decide on the text.
         text = _runnable_text(command, invs)
-        if len(TEXT_COMMIT.findall(text)) > parsed_commits or not parsed_commits:
+        if len(TEXT_COMMIT.findall(text)) > parsed_commits or not has_commit:
             yield from staged             # a hidden commit may take these
         if len(TEXT_ADD.findall(text)) > parsed_adds:
             yield ".", TRACKED_AND_NEW, [WHOLE_REPO]
-        elif not parsed_commits and TEXT_COMMIT_ALL.search(text):
+        elif not has_commit and TEXT_COMMIT_ALL.search(text):
             yield ".", TRACKED, [WHOLE_REPO]
 
 

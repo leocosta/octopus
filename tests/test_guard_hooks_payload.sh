@@ -229,6 +229,10 @@ t_secrets_staged_by_command() {
              'echo a.js | xargs -I% git add % && git commit -m x' \
              'echo a.js | xargs git commit -m x' \
              'git add a.js && eval "git commit -m x"' \
+             'git -C $(pwd) add a.js && git commit -m x' 'git -C "$(pwd)" add a.js && git commit -m x' \
+             'git -C `pwd` add a.js && git commit -m x' 'eval "git -C $(pwd) add a.js" && git commit -m x' \
+             'git add a.js && git -C $(pwd) commit -m x' 'git commit -m "$(cd . && git add a.js)x"' \
+             'git -c alias.ci=commit ci --allow-empty -m x && git add a.js && eval "git commit -m y"' \
              'git commit --allow-empty -m x && git add a.js && eval "git commit -m y"' \
              'git commit -m "$(git add a.js)x"' 'git commit -m "`git add a.js`x"' \
              'true;(cd sub && ls); git add a.js && git commit -m x' \
