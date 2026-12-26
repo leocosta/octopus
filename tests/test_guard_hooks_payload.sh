@@ -220,9 +220,20 @@ t_secrets_staged_by_command() {
              'cd sub && git add -A && git commit -m x' 'cd sub && git add ../a.js && git commit -m x' \
              'git commit -am x' 'git commit --all -m x' 'git commit -m x a.js' \
              'git commit -m x -- a.js' 'git commit -o a.js -m x' 'cd sub && git commit -am x' \
+             'git commit --patc -m x' 'git add --upd && git commit -m x' \
+             'echo a.js | xargs git add && git commit -m x' 'git add a.{j..k}s && git commit -m x' \
+             'find . -name a.js -exec git add {} \; && git commit -m x' \
+             'out=$(git add a.js) && git commit -m x' \
+             '(cd sub && ls) && git add a.js && git commit -m x' \
              'bash -c "git add a.js && git commit -m x"' 'git -c alias.ci="commit -a" ci -m x'; do
     (cd "$r" && run_hook detect-secrets "$cmd") | grep -qx 'rc=2' || { echo "  not blocked: $cmd"; bad=1; }
   done
+  (cd "$r" && HOME="$r" run_hook detect-secrets 'git add ~/a.js && git commit -m x') | grep -qx 'rc=2' \
+    || { echo "  not blocked: a path under ~"; bad=1; }
+  echo 'forced.js' > "$r/.gitignore"; git -C "$r" checkout -q a.js
+  mv "$r/new file.js" "$r/forced.js"
+  (cd "$r" && run_hook detect-secrets 'git add --forc forced.js && git commit -m x') | grep -qx 'rc=2' \
+    || { echo "  not blocked: a forced add"; bad=1; }
   rm -rf "$r"; return $bad
 }
 check "detect-secrets scans what the command itself stages" t_secrets_staged_by_command
@@ -235,6 +246,7 @@ t_secrets_scope_is_tight() {
   echo 'ignored.js' > "$r/.gitignore"; echo 41 >> "$r/a.js"
   for cmd in 'git commit -m x' 'git add a.js && git commit -m x' 'git commit -m x a.js' \
              'git add a.js .gitignore && git commit -m "add sub/b.js"' \
+             $'git add a.js && git commit -m "$(cat <<\'EOF\'\nfix(x): y\nEOF\n)"' \
              'git commit -m x && git add sub/b.js' 'git add sub/b.js' 'cd sub && git commit -m x ../a.js'; do
     (cd "$r" && run_hook detect-secrets "$cmd") | grep -qx 'rc=0' || { echo "  wrongly blocked: $cmd"; bad=1; }
   done

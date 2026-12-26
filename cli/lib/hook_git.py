@@ -777,10 +777,21 @@ def _commit_sub(inv):
 WHOLE_REPO = ":/"
 
 
+# What the shell, or `find -exec`, turns into another path: ~/x, `x`, {a..b}, {}.
+REWRITTEN = re.compile(r"^~|`|\{[^}]*\.\.[^}]*\}|\{\}")
+
+
 def _paths_or_whole(paths):
-    """The pathspecs, or the whole repository when the shell still has to
-    expand one of them and the parser cannot tell what it names."""
-    return [WHOLE_REPO] if any(EXPANDS.search(p) or "`" in p for p in paths) else paths
+    """The pathspecs, or the whole repository when one of them is still to be
+    expanded and the parser cannot tell what it names."""
+    return [WHOLE_REPO] if any(EXPANDS.search(p) or REWRITTEN.search(p) for p in paths) else paths
+
+
+def _abbreviates(arg, names):
+    """True when git may read the long option `arg` as one of `names`: it
+    accepts any unambiguous prefix. An ambiguous one fails, so it counts too."""
+    name = arg.partition("=")[0]
+    return len(name) > 2 and any(full.startswith(name) for full in names)
 
 
 def _commit_pathspecs(args):
@@ -794,9 +805,9 @@ def _commit_pathspecs(args):
             break
         if a.startswith("--"):
             name, eq, _ = a.partition("=")
-            if name in ("--all", "--patch", "--interactive", "--pathspec-from-file"):
+            if _abbreviates(a, COMMIT_LONG_FROM_DISK):
                 return [WHOLE_REPO]
-            if name in COMMIT_LONG_WITH_VALUE and not eq:
+            if _abbreviates(a, COMMIT_LONG_WITH_VALUE) and not eq:
                 i += 1
         elif a.startswith("-") and len(a) > 1:
             for k, ch in enumerate(a[1:], 1):
@@ -819,20 +830,19 @@ def _add_pathspecs(args):
     opts = [a for a in args[:end] if a.startswith("-")]
     paths = [a for a in args[:end] if not a.startswith("-")] + args[end + 1:]
     short = "".join(o[1:] for o in opts if not o.startswith("--"))
-    if any(o.startswith("--pathspec-from-file") for o in opts):
+    # Without a path: -A/-u, a list read from a file, or paths xargs appends.
+    if not paths or any(_abbreviates(o, ("--pathspec-from-file",)) for o in opts):
         paths = [WHOLE_REPO]
-    elif not paths and (set("Aupie") & set(short)
-                        or {"--all", "--update", "--patch", "--interactive", "--edit"} & set(opts)):
-        paths = [WHOLE_REPO]
-    if "u" in short or "--update" in opts:
+    if "u" in short or any(_abbreviates(o, ("--update",)) for o in opts):
         select = TRACKED
-    elif "f" in short or "--force" in opts:
+    elif "f" in short or any(_abbreviates(o, ("--force",)) for o in opts):
         select = TRACKED + ["-o"]
     else:
         select = TRACKED_AND_NEW
     return select, _paths_or_whole(paths)
 
 
+COMMIT_LONG_FROM_DISK = ("--all", "--patch", "--interactive", "--pathspec-from-file")
 TRACKED = ["-c"]
 TRACKED_AND_NEW = ["-c", "-o", "--exclude-standard"]
 TEXT_ADD = re.compile(r"\bgit\b[^;&|\n]*\b(add|stage)\b")
@@ -843,7 +853,7 @@ TEXT_COMMIT_ALL = re.compile(r"\bcommit\b[^;&|\n]*\s(--all\b|-[a-zA-Z]*a)")
 def _commit_scopes(invs, command, opaque):
     """Yield (directory, ls-files selection, pathspecs) for what the command
     moves from the working copy into a commit."""
-    staged, has_commit = [], False
+    staged, has_commit, has_add = [], False, False
     for inv in invs or []:
         where = inv["cwd"]
         sub, args = inv["sub"], inv["args"]
@@ -853,6 +863,7 @@ def _commit_scopes(invs, command, opaque):
             sub, args, body = words[0], words[1:] + args, ""
         scopes = []
         if sub in ("add", "stage"):
+            has_add = True
             scopes.append(_add_pathspecs(args))
         elif sub == "commit":
             scopes.append((TRACKED, _commit_pathspecs(args)))
@@ -860,17 +871,23 @@ def _commit_scopes(invs, command, opaque):
             scopes.append((TRACKED_AND_NEW, [WHOLE_REPO]))
         elif "commit" in body or body == UNKNOWN_ALIAS:
             scopes.append((TRACKED, [WHOLE_REPO]))
-        staged += [(where or ".", select, paths if where else [WHOLE_REPO])
-                   for select, paths in scopes if paths]
+        for select, paths in scopes:
+            if not paths:
+                continue
+            staged.append((where or ".", select, paths if where else [WHOLE_REPO]))
+            # A subshell `( cd x … )` restores the directory when it closes,
+            # which the parser does not model: list from here too.
+            if where not in (None, ".") and "(" in command:
+                staged.append((".", select, paths))
         if sub == "commit" or "commit" in body or body == UNKNOWN_ALIAS:
             has_commit = True
             yield from staged                 # an add after the last commit stays out
             staged = []
-    if not has_commit and (invs is None or opaque) and TEXT_COMMIT.search(command):
-        # The parser could not see the commit: decide on the text.
+    if (invs is None or opaque) and TEXT_COMMIT.search(command) and not (has_commit and has_add):
+        # The parser may have missed the commit or the add: decide on the text.
         if TEXT_ADD.search(command):
             yield ".", TRACKED_AND_NEW, [WHOLE_REPO]
-        elif TEXT_COMMIT_ALL.search(command):
+        elif not has_commit and TEXT_COMMIT_ALL.search(command):
             yield ".", TRACKED, [WHOLE_REPO]
 
 
@@ -878,9 +895,11 @@ def _git_lines(cwd, args):
     """NUL-separated output of a read-only git command, None when it fails.
     The directory may be an untrusted clone: no code from its config."""
     try:
-        out = subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", cwd] + args,
+        out = subprocess.run(["git", "-c", "core.fsmonitor=false",
+                              "-c", "core.hooksPath=/dev/null", "-C", cwd] + args,
                              capture_output=True, timeout=30,
-                             env=dict(os.environ, GIT_CONFIG_NOSYSTEM="1"))
+                             env=dict(os.environ, GIT_CONFIG_NOSYSTEM="1",
+                                      GIT_NO_LAZY_FETCH="1"))
     except (OSError, subprocess.SubprocessError):
         return None
     return out.stdout.split(b"\0") if out.returncode == 0 else None
