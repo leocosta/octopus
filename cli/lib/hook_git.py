@@ -25,6 +25,10 @@ Usage (the PreToolUse payload JSON on stdin):
     python3 hook_git.py commit-dirs   one line per `git commit`: the directory
                                       it runs in (after cd / -C); "." when a
                                       commit may run but cannot be located
+    python3 hook_git.py commit-files  the files whose working copy the command
+                                      itself commits (`git add`, `commit -a`,
+                                      a pathspec), as NUL-terminated pairs:
+                                      repository top level, path in it
     python3 hook_git.py has push      exit 0 if any invocation is `git push`,
                                       else exit 1
 
@@ -744,22 +748,161 @@ def _unresolved_program(command):
         return True
 
 
-def _commit_sub(inv):
-    """True when the invocation is a commit, directly or through an alias."""
-    if inv["sub"] == "commit":
-        return True
+def _alias_body(inv):
+    """What the subcommand stands for: the alias body, "" for a builtin or a
+    name that is no alias, UNKNOWN_ALIAS when it cannot be resolved."""
     if inv["sub"] in BUILTINS:
-        return False
+        return ""
     aliases = {kv.split("=", 1)[0][len("alias."):].lower(): kv.split("=", 1)[1]
                for kv in inv["config"] if kv.lower().startswith("alias.") and "=" in kv}
     body = aliases.get(inv["sub"].lower())
     if body is None:
         if inv["cwd"] is None:
-            return True                  # unresolvable: assume it may commit
+            return UNKNOWN_ALIAS
         body = _configured_alias(inv["sub"], inv["cwd"]) or ""
-        if body == UNKNOWN_ALIAS:
-            return True
+    return body
+
+
+def _commit_sub(inv):
+    """True when the invocation is a commit, directly or through an alias."""
+    if inv["sub"] == "commit":
+        return True
+    body = _alias_body(inv)
+    if body == UNKNOWN_ALIAS:
+        return True                      # unresolvable: assume it may commit
     return body.lstrip("!").split()[:1] == ["commit"] or "commit" in body
+
+
+# A pathspec for the whole repository, whatever directory git runs in.
+WHOLE_REPO = ":/"
+
+
+def _paths_or_whole(paths):
+    """The pathspecs, or the whole repository when the shell still has to
+    expand one of them and the parser cannot tell what it names."""
+    return [WHOLE_REPO] if any(EXPANDS.search(p) or "`" in p for p in paths) else paths
+
+
+def _commit_pathspecs(args):
+    """Pathspecs `git commit <args>` takes from the working copy; empty when
+    it commits the index as it is."""
+    paths, i = [], 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            paths += args[i + 1:]
+            break
+        if a.startswith("--"):
+            name, eq, _ = a.partition("=")
+            if name in ("--all", "--patch", "--interactive", "--pathspec-from-file"):
+                return [WHOLE_REPO]
+            if name in COMMIT_LONG_WITH_VALUE and not eq:
+                i += 1
+        elif a.startswith("-") and len(a) > 1:
+            for k, ch in enumerate(a[1:], 1):
+                if ch in "ap":
+                    return [WHOLE_REPO]
+                if ch in COMMIT_SHORT_WITH_VALUE:
+                    i += k == len(a) - 1     # the value is the next token
+                    break
+                if ch in COMMIT_SHORT_OPTIONAL:
+                    break
+        else:
+            paths.append(a)
+        i += 1
+    return _paths_or_whole(paths)
+
+
+def _add_pathspecs(args):
+    """(ls-files selection, pathspecs) for what `git add <args>` stages."""
+    end = args.index("--") if "--" in args else len(args)
+    opts = [a for a in args[:end] if a.startswith("-")]
+    paths = [a for a in args[:end] if not a.startswith("-")] + args[end + 1:]
+    short = "".join(o[1:] for o in opts if not o.startswith("--"))
+    if any(o.startswith("--pathspec-from-file") for o in opts):
+        paths = [WHOLE_REPO]
+    elif not paths and (set("Aupie") & set(short)
+                        or {"--all", "--update", "--patch", "--interactive", "--edit"} & set(opts)):
+        paths = [WHOLE_REPO]
+    if "u" in short or "--update" in opts:
+        select = TRACKED
+    elif "f" in short or "--force" in opts:
+        select = TRACKED + ["-o"]
+    else:
+        select = TRACKED_AND_NEW
+    return select, _paths_or_whole(paths)
+
+
+TRACKED = ["-c"]
+TRACKED_AND_NEW = ["-c", "-o", "--exclude-standard"]
+TEXT_ADD = re.compile(r"\bgit\b[^;&|\n]*\b(add|stage)\b")
+TEXT_COMMIT = re.compile(r"\bgit\b[^;&|\n]*\bcommit\b")
+TEXT_COMMIT_ALL = re.compile(r"\bcommit\b[^;&|\n]*\s(--all\b|-[a-zA-Z]*a)")
+
+
+def _commit_scopes(invs, command, opaque):
+    """Yield (directory, ls-files selection, pathspecs) for what the command
+    moves from the working copy into a commit."""
+    staged, has_commit = [], False
+    for inv in invs or []:
+        where = inv["cwd"]
+        sub, args = inv["sub"], inv["args"]
+        body = _alias_body(inv) if sub not in ("add", "stage", "commit") else ""
+        words = body.split()
+        if words[:1] and words[0] in ("add", "stage", "commit"):
+            sub, args, body = words[0], words[1:] + args, ""
+        scopes = []
+        if sub in ("add", "stage"):
+            scopes.append(_add_pathspecs(args))
+        elif sub == "commit":
+            scopes.append((TRACKED, _commit_pathspecs(args)))
+        elif re.search(r"\badd\b", body):    # an alias that runs a script
+            scopes.append((TRACKED_AND_NEW, [WHOLE_REPO]))
+        elif "commit" in body or body == UNKNOWN_ALIAS:
+            scopes.append((TRACKED, [WHOLE_REPO]))
+        staged += [(where or ".", select, paths if where else [WHOLE_REPO])
+                   for select, paths in scopes if paths]
+        if sub == "commit" or "commit" in body or body == UNKNOWN_ALIAS:
+            has_commit = True
+            yield from staged                 # an add after the last commit stays out
+            staged = []
+    if not has_commit and (invs is None or opaque) and TEXT_COMMIT.search(command):
+        # The parser could not see the commit: decide on the text.
+        if TEXT_ADD.search(command):
+            yield ".", TRACKED_AND_NEW, [WHOLE_REPO]
+        elif TEXT_COMMIT_ALL.search(command):
+            yield ".", TRACKED, [WHOLE_REPO]
+
+
+def _git_lines(cwd, args):
+    """NUL-separated output of a read-only git command, None when it fails.
+    The directory may be an untrusted clone: no code from its config."""
+    try:
+        out = subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", cwd] + args,
+                             capture_output=True, timeout=30,
+                             env=dict(os.environ, GIT_CONFIG_NOSYSTEM="1"))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.split(b"\0") if out.returncode == 0 else None
+
+
+def _print_commit_files(scopes):
+    seen = set()
+    for cwd, select, paths in scopes:
+        # ls-files only lists names. `diff`, `status` or `ls-files -m` would
+        # compare contents, and that runs the filters the repository names.
+        # A directory or pathspec git refuses falls back to a wider listing.
+        for where, spec in ((cwd, paths), (cwd, [WHOLE_REPO]), (".", [WHOLE_REPO])):
+            top = _git_lines(where, ["rev-parse", "--show-toplevel"])
+            files = top and _git_lines(where, ["ls-files", "-z", "--full-name"] + select + ["--"] + spec)
+            if files is not None:
+                break
+        for name in files or []:
+            pair = top[0].rstrip(b"\r\n") + b"\0" + name + b"\0"
+            if name and pair not in seen:
+                seen.add(pair)
+                sys.stdout.buffer.write(pair)
+    sys.stdout.buffer.flush()
 
 
 def main(argv):
@@ -812,11 +955,14 @@ def main(argv):
         for d in dirs:
             print(d)
         return 0
+    if mode == "commit-files":
+        _print_commit_files(_commit_scopes(invs, command, opaque))
+        return 0
     if mode == "has" and len(argv) > 2:
         if invs is None:
             return 0 if f"git {argv[2]}" in command else 1
         return 0 if any(inv["sub"] == argv[2] for inv in invs) else 1
-    print(f"usage: {argv[0]} no-verify | commit-dirs | has <subcommand>")
+    print(f"usage: {argv[0]} no-verify | commit-dirs | commit-files | has <subcommand>")
     return 64
 
 
@@ -848,7 +994,8 @@ def _guarded_main(argv):
             # A command that runs git and that the guard failed to read: block.
             print(f"the guard could not check this git command ({exc.__class__.__name__})")
             return 2
-        print(f"internal error: {exc.__class__.__name__}: {exc}")
+        print(f"internal error: {exc.__class__.__name__}: {exc}",
+              file=sys.stderr if mode == "commit-files" else sys.stdout)
         return 3
 
 
