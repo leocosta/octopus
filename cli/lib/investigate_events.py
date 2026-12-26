@@ -218,7 +218,10 @@ def own_words(text, client_values=()):
             end = r"(?!\w)" if re.search(r"\w\Z", value) else ""
             for m in re.finditer(start + re.escape(value) + end, text):
                 hidden[m.start():m.end()] = b"\1" * (m.end() - m.start())
-    return "".join(" " if h else c for c, h in zip(text, hidden))
+    # One space per hidden run: the text is cut later, and what the client sent
+    # must not use up that room.
+    kept = "".join("\0" if h else c for c, h in zip(text.replace("\0", " "), hidden))
+    return re.sub("\0+", " ", kept)
 
 
 def outcome_of(status, text, is_auth, client_values=()):

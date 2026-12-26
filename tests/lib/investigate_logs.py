@@ -252,3 +252,8 @@ write("trick-error-param.ndjson", noise + [dict(r, status_code=200, path="/api/l
     "login ok" if r["status_code"] == 200 else "login rejected") + " /api/login?error=failed") for r in ATTACKS["brute-force-in"]])
 write("trick-agent-words.ndjson", noise + [dict(r, status_code=200, user_agent="my client result=x failed", message=(
     "login ok" if r["status_code"] == 200 else "login rejected") + " agent=my client result=x failed") for r in ATTACKS["brute-force-in"]])
+
+with open(os.path.join(OUT, "trick-long-agent.log"), "w") as fh:
+    for r in stuffing:
+        fh.write(f'time={r["timestamp"]} client_ip={r["client_ip"]} userId={r["userId"]} event=login status=200 '
+                 f'user_agent="{"x" * 2040}" result={"failed" if r["status_code"] == 401 else "ok"}\n')
