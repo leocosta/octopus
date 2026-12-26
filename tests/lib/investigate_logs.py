@@ -247,3 +247,8 @@ write("trick-agent-sign.ndjson", noise + [dict(r, status_code=200, user_agent="=
 write("many-names.ndjson", [call(5, "198.51.100.3", "GET", "/home", 200, "-".join("q" * n)) for n in range(1, 100)]
       + [call(60 + i * 3 + j * .01, f"203.0.113.{i}", "GET", "/x", 403, f"member{i}@example.com", agent=f"{i}{j}-" + "z-" * 240)
          for i in range(40) for j in range(35)])
+
+write("trick-error-param.ndjson", noise + [dict(r, status_code=200, path="/api/login?error=failed", message=(
+    "login ok" if r["status_code"] == 200 else "login rejected") + " /api/login?error=failed") for r in ATTACKS["brute-force-in"]])
+write("trick-agent-words.ndjson", noise + [dict(r, status_code=200, user_agent="my client result=x failed", message=(
+    "login ok" if r["status_code"] == 200 else "login rejected") + " agent=my client result=x failed") for r in ATTACKS["brute-force-in"]])

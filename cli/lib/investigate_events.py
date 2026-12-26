@@ -203,16 +203,22 @@ def split_route(url):
 
 
 def own_words(text, client_values=()):
-    """What the application says in a line, without what the client supplied."""
-    # Pairs first: a value removed earlier could change where they begin and end.
-    text = LOGFMT.sub(lambda m: f" {m.group(2)} " if _norm(m.group(1)) in RESULT_KEYS else " ", text[:LOGFMT_CHARS])
+    """What the application says in a line, without what the client supplied.
+    Everything is located on the original text, so that removing one thing
+    cannot change how the next is read."""
+    text = text[:LOGFMT_CHARS]
+    hidden = bytearray(len(text))
+    for m in LOGFMT.finditer(text):
+        end = m.start(2) if _norm(m.group(1)) in RESULT_KEYS else m.end()
+        hidden[m.start():end] = b"\1" * (end - m.start())
     for value in client_values:
         value = str(value or "")
         if re.search(r"\w", value):              # whole words only: "fail" is not part of "failed"
             start = r"(?<!\w)" if re.match(r"\w", value) else ""
             end = r"(?!\w)" if re.search(r"\w\Z", value) else ""
-            text = re.sub(start + re.escape(value) + end, " ", text)
-    return text
+            for m in re.finditer(start + re.escape(value) + end, text):
+                hidden[m.start():m.end()] = b"\1" * (m.end() - m.start())
+    return "".join(" " if h else c for c, h in zip(text, hidden))
 
 
 def outcome_of(status, text, is_auth, client_values=()):
