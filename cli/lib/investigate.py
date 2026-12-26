@@ -156,14 +156,17 @@ class Detector:
             self._add("distributed-brute-force", kind, value, sources)
 
     def _login(self, kind, value, row, streak):
-        """Track consecutive failed logins as [first, last, count]; report a
-        success that ends a run."""
+        """Track consecutive failed logins as [first, last, count, certain]; report
+        a success that ends a run."""
         if kind not in ("user", "ip"):
             return streak
         if streak and row["ts"] - streak[1] > FAILURE_GAP:
             streak = None
-        if row["outcome"] in ev.LOGIN_FAILED - {ev.UNCLEAR}:
-            return [streak[0] if streak else row["ts"], row["ts"], streak[2] + 1 if streak else 1]
+        is_unclear = row["outcome"] == ev.UNCLEAR      # may be a failure or a success
+        first, _, count, certain = streak or (row["ts"], 0, 0, 0)
+        longer = [first, row["ts"], count + 1, certain + (not is_unclear)]
+        if row["outcome"] in ev.LOGIN_FAILED and not (is_unclear and certain >= self.limits["failures"]):
+            return longer
         # Loading the login page is a success too, but not a login.
         if row["outcome"] in (ev.SUCCESS, ev.UNCLEAR) and row["method"] != "GET":
             if streak and streak[2] >= self.limits["failures"]:
@@ -172,15 +175,15 @@ class Detector:
                 if same:
                     same["logins"].append(row["id"])
                     same["to"] = row["ts"]
-                    same["unclear"] &= row["outcome"] == ev.UNCLEAR
+                    same["unclear"] &= is_unclear or certain < self.limits["failures"]
                 else:
                     self.signals.append({
                         "type": "success-after-failures", "kind": kind, "value": value, "route": row["route"],
                         "method": row["method"], "size": streak[2], "limit": self.limits["failures"],
                         "count": streak[2] + 1, "distinct": 0, "total": streak[2] + 1,
-                        "from": streak[0], "to": row["ts"], "logins": [row["id"]], "is_auth": 1, "unclear": row["outcome"] == ev.UNCLEAR,
+                        "from": streak[0], "to": row["ts"], "logins": [row["id"]], "is_auth": 1, "unclear": is_unclear or certain < self.limits["failures"],
                         "outcomes": collections.Counter(), "resource": None, "who": None})
-            return streak if row["outcome"] == ev.UNCLEAR else None
+            return longer if is_unclear else None
         return streak
 
     def _add(self, name, kind, value, window, route=None, method=None, resource=None, who=None):
@@ -280,7 +283,7 @@ def interpret(db, signal, baseline):
 
     if name == "success-after-failures":
         if signal["unclear"]:
-            note("weakens", "Unclear answer", "The text that says whether this login failed may come from the client.")
+            note("weakens", "Unclear answer", "The text that says which of these logins failed may come from the client.")
             return [], patterns
         return ["a login succeeded right after the failures"], patterns
     if name == "known-tool":
@@ -446,11 +449,14 @@ def iso(ts):
 
 # --- findings ---------------------------------------------------------------
 
+WORDS = re.compile(r"([^\w]|_)")
+
+
 class Pseudonyms:
     """Stable names for clients, given out only to those the report mentions."""
 
     def __init__(self):
-        self.names, self.counts = {}, collections.Counter()
+        self.names, self.counts, self.sizes = {}, collections.Counter(), None
 
     def of(self, kind, value):
         if value is None:
@@ -467,16 +473,19 @@ class Pseudonyms:
         cut: a user can be part of a route, an action or a user agent."""
         if not text:
             return text
+        if self.sizes is None:                    # how many parts the names have
+            self.sizes = sorted({len(WORDS.split(r[0])) for r in db.execute(
+                "SELECT DISTINCT user FROM events WHERE user IS NOT NULL")}, reverse=True)
+        if len(text) > 500:                       # far beyond what is shown; drop a name cut in half
+            text = re.sub(r"\S*\Z", "", text[:500]) or "[cut]"
 
         def is_user(word):
             return len(word) >= 2 and not (word.isdigit() and len(word) < 4) and db.execute(
                 "SELECT 1 FROM events WHERE user=? LIMIT 1", (word.lower(),)).fetchone()
 
         def hide(match):
-            if is_user(match.group()):
-                return "[user]"
-            parts = re.split(r"([^\w]|_)", match.group())
-            for size in range(min(len(parts), 15), 0, -1):    # names of up to 8 words
+            parts = WORDS.split(match.group())
+            for size in self.sizes:
                 for i in range(len(parts) - size + 1):
                     if is_user("".join(parts[i:i + size])):
                         parts[i:i + size] = ["[user]"]

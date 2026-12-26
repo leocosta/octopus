@@ -65,7 +65,7 @@ AUTH = re.compile(
     r"(?:^|[/_.\-\s:])(log[-_ ]?in|sign[-_ ]?in|logon|auth|authenticat(?:e|ed|ion)|oauth2?|token|"
     r"otp|mfa|2fa|passw(?:or)?d|sessions?)(?:$|[/_.\-\s:?])", re.I)
 RESULT_KEYS = {"result", "error", "err", "reason", "outcome", "message", "msg", "event", "action"}
-FAILED_TEXT = re.compile(r"\b(fail\w*|invalid|denied|unauthori[sz]ed|forbidden|reject\w*|wrong|incorrect)\b", re.I)
+FAILED_TEXT = re.compile(r"\b(fail\w*|invalid|denied|unauthori[sz]ed|forbidden|reject\w*|refused|wrong|incorrect)\b", re.I)
 OK_TEXT = re.compile(r"\b(success\w*|succeeded|ok|granted|logged in|signed in)\b", re.I)
 
 UUID = re.compile(r"^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$", re.I)
@@ -205,8 +205,11 @@ def split_route(url):
 def own_words(text, client_values=()):
     """What the application says in a line, without what the client supplied."""
     for value in client_values:
-        if value:
-            text = re.sub(r"(?<!\w)" + re.escape(str(value)) + r"(?!\w)", " ", text)
+        value = str(value or "")
+        if value:                                # whole words only: "fail" is not part of "failed"
+            start = r"(?<!\w)" if re.match(r"\w", value) else ""
+            end = r"(?!\w)" if re.search(r"\w\Z", value) else ""
+            text = re.sub(start + re.escape(value) + end, " ", text)
     return LOGFMT.sub(lambda m: f" {m.group(2)} " if _norm(m.group(1)) in RESULT_KEYS else " ", text[:LOGFMT_CHARS])
 
 

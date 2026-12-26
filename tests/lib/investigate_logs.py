@@ -231,3 +231,11 @@ write("normal-one-client.ndjson", noise + [login(60 + i, BAD, f"old{i}@example.c
 # The user agent names people who are not part of the evidence.
 write("names-in-long-words.ndjson", [call(5, "198.51.100.3", "GET", "/home", 200, who) for who in ("eve:doe", "corp|john")]
       + [call(60 + i, BAD, "GET", "/x", 403, "member@example.com", agent="-".join("abcdefghijklmnopqrstuvwxyz") + "-eve:doe for corp|john") for i in range(60)])
+
+write("trick-unclear-run.ndjson", noise + [dict(login(60 + i * 2, BAD, "owner@example.com"), status_code=200, user_agent="failed",
+                                                message="login ok" if i == 40 else "login failed") for i in range(41)])
+write("trick-url-in-text.ndjson", noise + [dict(r, status_code=200, path="/api/login?failed", message=(
+    "login ok" if r["status_code"] == 200 else "login refused") + " url=https://shop.example.com/api/login?failed at https://shop.example.com/api/login?failed")
+    for r in ATTACKS["brute-force-in"]])
+write("names-of-many-words.ndjson", [call(5, "198.51.100.3", "GET", "/home", 200, "maria-da-silva-e-souza-de-oliveira-lima-costa-neto")]
+      + [call(60 + i, BAD, "GET", "/x", 403, "member@example.com", agent="sync-maria-da-silva-e-souza-de-oliveira-lima-costa-neto") for i in range(60)])
