@@ -56,7 +56,8 @@ ATTACKS = {
 LOOKALIKES = {
     "polling": [call(i * 5 + random.uniform(0, .2), "198.51.100.50", "GET", "/api/status", 200, "screen@example.com") for i in range(200)],
     "retry": [call(60 + jitter(i, 2), "198.51.100.51", "GET", "/api/report", 503, "ana@example.com") for i in range(80)],
-    "office": [login(60 + jitter(i, 3), "198.51.100.52", f"staff{i}@example.com", ok=i % 12 != 0) for i in range(60)],
+    "office": [login(60 + jitter(i, 3), "198.51.100.52", f"staff{i}@example.com", ok=i % 12 != 0) for i in range(60)]
+              + [login(60 + i * 20, f"198.51.100.{150 + i // 2}", f"home{i // 2}@example.com", ok=i % 2) for i in range(30)],
     "load-test": [call(60 + jitter(i, .2), "198.51.100.53", "GET", f"/api/view-{chr(97 + i % 26)}{chr(97 + i % 3)}", 200) for i in range(900)],
     "crawler": [call(60 + jitter(i, 1), "198.51.100.54", "GET", f"/old/page-{chr(97 + i % 26)}{chr(97 + i // 26)}", 404,
                      agent="ExampleBot/2.1 (+https://example.com/bot)") for i in range(60)],
@@ -181,3 +182,40 @@ write("two-tools-b.jsonl", [{"labels": {}, "timestamp": r["timestamp"], "line": 
 # Always 200, except for one unrelated refusal elsewhere.
 write("trick-other-failure.ndjson", noise + [dict(r, status_code=200) for r in stuffing] + [call(70 + i, "198.51.100.90", "POST", "/oauth/token", 401) for i in range(3)])
 write("names-in-actions.ndjson", [{"timestamp": iso(T0 + i), "client_ip": BAD, "event": "blocked marcelo", "userId": "marcelo", "user_agent": "sync for marcelo"} for i in range(60)])
+
+# --- behaviour spread over many addresses --------------------------------------
+def agent_rhythm(n):
+    """Bursts of 1 to 14 calls about a second apart, then a pause of about 28 s:
+    the published pace of AI attack agents."""
+    at, left = 60, 0
+    for _ in range(n):
+        if not left:
+            left, at = random.randint(1, 14), at + random.uniform(25, 31)
+        left, at = left - 1, at + random.uniform(.8, 1.2)
+        yield at
+
+
+hop = lambda i: f"192.0.2.{i % 250 + 1}"      # noqa: E731
+# People who sign in at the same time; some mistype and try again.
+people = [login(60 + i * 12 + 6 * t, f"198.51.100.{200 + i % 50}", f"person{i}@example.com", ok=t or i % 5) for i in range(50) for t in range(1 if i % 5 else 2)]
+probes = [f"/{a}/{b}" for a in ("internal", "admin", "backup", "debug") for b in
+          "keys env logs dump config metrics queue tenants roles flags hooks files jobs cache graphql swagger actuator audit export secrets".split()]
+write("wide-spray.ndjson", noise + people + [login(at, hop(i), f"target{i}@example.com", agent=f"{BROWSER} b{i}") for i, at in enumerate(agent_rhythm(120))])
+write("wide-spray-alone.ndjson", noise + [login(at, hop(i), f"target{i}@example.com", agent=f"{BROWSER} b{i}") for i, at in enumerate(agent_rhythm(120))])
+write("wide-scan.ndjson", noise + [call(at, hop(i), "GET", probes[i % 80], 404) for i, at in enumerate(agent_rhythm(120))])
+# The same volume with an innocent cause.
+write("wide-mistyped.ndjson", noise + [login(60 + i * 4 + 9 * t, hop(i), f"person{i}@example.com", ok=t) for i in range(120) for t in range(2)])
+write("wide-broken-deploy.ndjson", noise + [call(60 + i * 3 + 200 * t, hop(i), "GET", probes[i % 80], 404 if t else 200) for i in range(120) for t in range(2)])
+write("wide-dead-links.ndjson", noise + [call(60 + i * 3 + t, hop(i), "GET", "/home" if t else probes[i % 80], 200 if t else 404) for i in range(120) for t in range(2)])
+write("rhythm-one.ndjson", noise + [call(at, BAD, "GET", probes[i % 80], 404) for i, at in enumerate(agent_rhythm(120))])
+write("rhythm-dashboard.ndjson", noise + [call(60 + i * 30 + j * .5, "198.51.100.77", "GET", "/api/widget", 200, "dash@example.com") for i in range(40) for j in range(6)])
+write("tool-one-call.ndjson", noise + [call(90, BAD, "GET", "/home", 200, agent="norma/0.4")])
+write("tool-scan.ndjson", noise + [call(60 + i, BAD, "GET", probes[i], 404, agent="Mozilla/5.0 (compatible; ArtEx/1.0)") for i in range(60)])
+# Words of the client inside the application's own message, and the reverse.
+write("trick-user-failed.ndjson", noise + [dict(r, status_code=200, userId="failed" if i % 2 else r["userId"], message="login failed") for i, r in enumerate(stuffing)])
+with open(os.path.join(OUT, "logfmt-result.log"), "w") as fh:
+    for r in stuffing:
+        fh.write(f'time={r["timestamp"]} client_ip={r["client_ip"]} userId={r["userId"]} method=POST path=/api/login status=200 result={"failed" if r["status_code"] == 401 else "ok"}\n')
+# Always 200, except for refusals the client under suspicion provokes itself.
+write("trick-own-refusals.ndjson", noise + [dict(r, status_code=200) for r in stuffing] + [login(70 + i, BAD, f"own{i}@example.com") for i in range(3)])
+write("names-in-agents.ndjson", [call(60 + i, BAD, "GET", f"/x/{'y' * 90}-john.doe", 403, "john.doe" if i % 2 else "bob", agent=f"sync-john.doe:bob/{'1' * 90} for-john.doe") for i in range(60)])

@@ -1,14 +1,14 @@
 ---
-title: log-investigation
+title: attack-diagnosis
 description: Descubra, a partir de logs exportados, se um comportamento foi um ataque. Detecção, evidências e veredito são calculados sem IA, os clientes aparecem sob pseudônimos e o resultado é um único relatório HTML.
 sidebar:
   order: 33
-source_hash: "sha256:3ce2cc915e4f739dd7952f27d9725ad9699507d0c4c6788513fe76d860a44c4c"
+source_hash: "sha256:0cbdfb06cbe9c85ff6d3c9371070e5ca4ce7bffb42d8aa980b800ec769a68b05"
 needs_retranslation: false
 ---
 
 Um pico de logins pode ser um ataque, um escritório chegando na segunda-feira ou
-um app preso a uma senha antiga. O `log-investigation` lê os logs, agrupa as
+um app preso a uma senha antiga. O `attack-diagnosis` lê os logs, agrupa as
 chamadas por cliente ao longo do tempo e diz qual dessas explicações as
 evidências sustentam.
 
@@ -17,7 +17,7 @@ evidências sustentam.
 Exporte o período do Loki, Axiom ou Datadog e rode:
 
 ```
-/octopus:log-investigation loki.jsonl "os erros de login subiram por volta das 14h"
+/octopus:attack-diagnosis loki.jsonl "os erros de login subiram por volta das 14h"
 ```
 
 Ou sem assistente:
@@ -40,6 +40,14 @@ Octopus nunca se conecta a elas nem pede suas credenciais.
 | `distributed-brute-force` | Uma conta falhando a partir de muitos endereços |
 | `resource-burst` | Um cliente em muitas rotas diferentes |
 | `success-after-failures` | Um login aceito depois de uma série de falhas |
+| `login-failure-surge` | Muitos endereços falhando no login ao mesmo tempo |
+| `missing-route-surge` | Muitos endereços pedindo rotas que não existem |
+| `known-tool` | O user agent de uma ferramenta de ataque conhecida, como o ARTEX |
+
+Os dois sinais `-surge` somam todos os clientes, e é assim que aparece um ataque que
+troca de endereço a cada chamada. O relatório também aponta o ritmo de um agente
+de IA: rajadas curtas com pausas regulares. Esse ritmo e o nome de uma ferramenta
+reforçam a suspeita, mas nunca decidem o veredito sozinhos.
 
 O cliente é reconhecido por id de usuário ou de cliente, sessão, endereço IP ou
 user agent, qualquer que seja o nome do campo. O relatório mostra qual campo foi
@@ -90,6 +98,8 @@ investigate:
   repeat: 30
   distinct: 30
   window_minutes: 5
+  app_failed_logins: 30     # todos os clientes juntos
+  app_missing_routes: 30
   routes:
     "/api/status": 300
 ```
@@ -97,9 +107,16 @@ investigate:
 `--baseline <arquivo>` compara com um período normal, como o mesmo horário da
 semana anterior.
 
+## O que ele não enxerga
+
+Um exploit único, ou uma credencial vazada usada em poucas chamadas, parece
+tráfego normal nos logs da aplicação. Esses casos pedem WAF, proteção de endpoint
+e logs de auditoria da nuvem. A análise também é feita depois do fato: ela não
+bloqueia nem alerta.
+
 ## Onde ele fica
 
-`log-investigation` faz parte do bundle
+`attack-diagnosis` faz parte do bundle
 **[tech-lead](/octopus/pt-br/bundles/tech-lead/)**. Um incidente confirmado segue
 no [incident-response](/octopus/pt-br/skills/incident-response/), e uma causa no
 código vai para a role [security](/octopus/pt-br/roles/security/).

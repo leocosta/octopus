@@ -203,7 +203,7 @@ def timeline_svg(line):
     return (f'<svg class="timeline" viewBox="0 0 {width} {height + 18}" role="img" aria-label="{html.escape(label)}">{bars}'
             f'<text x="0" y="{height + 14}">{start:%Y-%m-%d %H:%M}</text>'
             f'<text x="{width}" y="{height + 14}" text-anchor="end">{end:%Y-%m-%d %H:%M} UTC</text></svg>'
-            f'<p class="muted">{html.escape(label)}. Highlighted: calls from the clients listed as evidence.</p>')
+            f'<p class="muted">{html.escape(label)}. Highlighted: the calls behind the evidence.</p>')
 
 
 def evidence_block(e):
@@ -215,6 +215,7 @@ def evidence_block(e):
     if e["answers"]:
         facts.append("Answers: " + ", ".join(f"{n} {k}" for k, n in e["answers"].items()))
     facts += [f"Points to an attack: {t}" for t in e["observations"]]
+    facts += [f"Fits an attack, but proves nothing: {t}" for t in e.get("hints", [])]
     facts += [f"Points away: {p['title']}. {p['detail']}" for p in e["patterns"]]
     rows = [(v["ref"], v["time"], ", ".join(v["clients"]), f"{v['method']} {v['route'] or ''}".strip(),
              v["status"] or v["outcome"], v["agent"]) for v in e["events"]]

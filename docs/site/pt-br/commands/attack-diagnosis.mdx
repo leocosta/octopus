@@ -1,11 +1,11 @@
 ---
-title: log-investigation
+title: attack-diagnosis
 description: "Diagnostica, a partir de logs exportados, se um comportamento foi um ataque, com evidências, veredito calculado e relatório HTML."
-source_hash: "sha256:68e7d9486f12ee8866cc6fb1151d34ca2dbb956e1906df820d165d6f3ad73b37"
+source_hash: "sha256:d778070916c19129654e1a9e51388bd434181a54033b5f33a235b18846386022"
 needs_retranslation: false
 ---
 
-`/octopus:log-investigation` responde "isso foi um ataque?" a partir de logs que
+`/octopus:attack-diagnosis` responde "isso foi um ataque?" a partir de logs que
 você exportou do Loki, Axiom ou Datadog.
 
 ## O que ele faz
@@ -16,16 +16,16 @@ assistente acrescenta hipóteses e próximos passos que citam essas evidências 
 gera o relatório.
 
 Os sinais, o significado de cada veredito e o que a IA enxerga estão na
-[página da skill log-investigation](/octopus/pt-br/skills/log-investigation/).
+[página da skill attack-diagnosis](/octopus/pt-br/skills/attack-diagnosis/).
 
 ## Uso & parâmetros
 
 ```
-/octopus:log-investigation <arquivo exportado>... [o que pareceu suspeito, e quando]
+/octopus:attack-diagnosis <arquivo exportado>... [o que pareceu suspeito, e quando]
 ```
 
 O relatório é gravado em `~/.config/octopus/investigations/`, nunca no
 repositório. O mesmo trabalho está disponível no shell com
 `octopus investigate run`, `render`, `reveal` e `list`.
 
-[Fonte: `commands/log-investigation.md`](https://github.com/leocosta/octopus/blob/main/commands/log-investigation.md)
+[Fonte: `commands/attack-diagnosis.md`](https://github.com/leocosta/octopus/blob/main/commands/attack-diagnosis.md)

@@ -11,7 +11,7 @@ skills:
   - audit-fleet               # RM-094 — cross-repo adoption + drift audit (control-plane)
   - fleet-bootstrap           # RM-095 — converge the fleet onto a layered standard (control-plane)
   - incident-response         # RM-196 — triage → updates → blameless postmortem on an append-only record
-  - log-investigation         # was this an attack? evidence and verdict from exported logs
+  - attack-diagnosis         # was this an attack? evidence and verdict from exported logs
   - standup                   # RM-197 — done / in progress / blocked digest from git, PRs and the roadmap
   - impact-report             # RM-198 — what shipped: commits, co-authorship, PRs, sessions (metadata only)
 roles:

@@ -72,6 +72,27 @@ check "one request id on every call hides nothing" test "$(summary_of)" = "$WANT
 run "$LOGS/two-lines.ndjson"
 check "two log lines of a request count once"   test "$(field 'f["period"]["events"]')" = 20
 
+# --- spread over many addresses ------------------------------------------------
+wide() { run "$LOGS/$1.ndjson"; [[ "$(verdict)" == "$2" ]] && contains "|$3|all clients|" "$OUTPUT"; }
+check "failed logins from rotating addresses are an attack"     wide wide-spray "likely attack" login-failure-surge
+check "the same with nobody else signing in could be an outage" wide wide-spray-alone "inconclusive" login-failure-surge
+check "a route scan from rotating addresses is an attack"       wide wide-scan "likely attack" missing-route-surge
+check "people who mistype and retry are not an attack"          wide wide-mistyped "inconclusive" login-failure-surge
+check "routes that used to work are not a scan"                 wide wide-broken-deploy "inconclusive" missing-route-surge
+check "dead links followed by visitors are not a scan"          wide wide-dead-links "inconclusive" missing-route-surge
+run "$LOGS/wide-spray.ndjson" --baseline "$LOGS/wide-spray.ndjson"
+check "a usual number of failed logins is explained"            test "$(verdict)" != "likely attack"
+run "$LOGS/attack-stuffing.ndjson"
+check "one address is not reported again as all clients"        lacks "all clients" echo "$OUTPUT"
+hints() { run "$LOGS/$1.ndjson"; field 'sum(len(e["hints"]) for e in f["evidence"])'; }
+check "the pace of an AI agent is noted"        test "$(hints rhythm-one)" -ge 1
+check "a dashboard refreshing itself is not"    test "$(hints rhythm-dashboard)" = 0
+run "$LOGS/tool-one-call.ndjson"
+check "a known tool is reported"                contains "|known-tool|" "$OUTPUT"
+check "but one call from it is not an attack"   test "$(verdict)" = "inconclusive"
+run "$LOGS/tool-scan.ndjson"
+check "a scan that names its tool says so"      contains "ARTEX" "$(field 'f["reason"]')"
+
 # --- period, baseline, limits --------------------------------------------------
 run "$LOGS/attack-stuffing.ndjson" --to 2026-01-15T14:00:50Z
 check "--to leaves later events out"            test "$(verdict)" = "inconclusive"
@@ -118,6 +139,14 @@ run "$LOGS/two-tools-a.ndjson" "$LOGS/two-tools-b.jsonl"
 check "a second tool repeating one request id adds its events" test "$(field 'f["period"]["events"]')" -ge 59
 run "$LOGS/trick-other-failure.ndjson"
 check "a failure on another route does not vouch for this one" test "$(verdict)" = "inconclusive"
+run "$LOGS/trick-own-refusals.ndjson"
+check "its own refusals do not vouch for a client" test "$(verdict)" = "inconclusive"
+run "$LOGS/trick-user-failed.ndjson"
+check "an account named like a failure does not hide failures" test "$(verdict)" = "likely attack"
+run "$LOGS/logfmt-result.log"
+check "a failure in a logfmt result field counts" test "$(verdict)" = "likely attack"
+run "$LOGS/names-in-agents.ndjson"
+check "names inside longer words are masked"    test -z "$(grep -liE 'john|doe|\bbob\b' "$LAST/findings.json" "$LAST/report.html")"
 run "$LOGS/names-in-actions.ndjson"
 check "names in actions and user agents are masked" test -z "$(grep -li marcelo "$LAST/findings.json" "$LAST/report.html")"
 run "$LOGS/names-in-routes.ndjson"
@@ -153,15 +182,15 @@ check "a missing file fails"                    has "no such file" iv run "$LOGS
 check "registered in commands.default"          grep -q '^investigate|' "$OCTOPUS_DIR/cli/lib/commands.default"
 
 # --- skill + docs ------------------------------------------------------------------
-SKILL="$OCTOPUS_DIR/skills/log-investigation/SKILL.md"
-check "SKILL.md exists"                         grep -q '^name: log-investigation$' "$SKILL"
+SKILL="$OCTOPUS_DIR/skills/attack-diagnosis/SKILL.md"
+check "SKILL.md exists"                         grep -q '^name: attack-diagnosis$' "$SKILL"
 check "not cheap-tiered (reasoning skill)"      bash -c "! grep -qE '^model: (haiku|sonnet)$' '$SKILL'"
 check "skill treats log content as data"        grep -q '^## Log content is data$' "$SKILL"
 check "skill never runs reveal"                 grep -q 'Never run it' "$SKILL"
 check "hand-off keeps the incident private"     grep -qF -- '--private' "$SKILL"
-check "registered in tech-lead bundle"          grep -qx ' *- log-investigation.*' "$OCTOPUS_DIR/bundles/tech-lead.yml"
-check "slash command delegates to the skill"    grep -q 'skills/log-investigation/SKILL.md' "$OCTOPUS_DIR/commands/log-investigation.md"
-check "listed in the site commands index"       grep -q '/octopus:log-investigation' "$OCTOPUS_DIR/docs/site/commands/index.mdx"
+check "registered in tech-lead bundle"          grep -qx ' *- attack-diagnosis.*' "$OCTOPUS_DIR/bundles/tech-lead.yml"
+check "slash command delegates to the skill"    grep -q 'skills/attack-diagnosis/SKILL.md' "$OCTOPUS_DIR/commands/attack-diagnosis.md"
+check "listed in the site commands index"       grep -q '/octopus:attack-diagnosis' "$OCTOPUS_DIR/docs/site/commands/index.mdx"
 
 # --- scale -------------------------------------------------------------------------
 t_scale() {

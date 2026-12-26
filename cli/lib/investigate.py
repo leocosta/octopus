@@ -22,9 +22,11 @@ import tempfile
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # -I leaves it out
 import investigate_events as ev                                   # noqa: E402
+import investigate_wide as wide                                   # noqa: E402
 
 DEFAULTS = {"window_minutes": 5, "repeat": 30, "distinct": 30, "sources_per_account": 10,
-            "failures": 5, "baseline_ratio": 10}
+            "failures": 5, "baseline_ratio": 10,
+            "app_failed_logins": 30, "app_missing_routes": 30}
 MAX_SIGNALS = 40
 CITED = 8                    # events quoted per signal
 FAILURE_GAP = 3600           # failures further apart are not one run
@@ -38,6 +40,9 @@ LABELS = {
     "distributed-brute-force": "One account failing from many addresses",
     "resource-burst": "One client across many different routes",
     "success-after-failures": "Login succeeded after a run of failures",
+    wide.LOGINS: "Failed logins from many addresses at once",
+    wide.ROUTES: "Many addresses asking for routes that do not exist",
+    "known-tool": "User agent of a known attack tool",
 }
 
 
@@ -160,19 +165,20 @@ class Detector:
         if row["outcome"] in ev.LOGIN_FAILED:
             return [streak[0] if streak else row["ts"], row["ts"], streak[2] + 1 if streak else 1]
         # Loading the login page is a success too, but not a login.
-        if row["outcome"] == ev.SUCCESS and row["method"] != "GET":
+        if row["outcome"] in (ev.SUCCESS, ev.UNCLEAR) and row["method"] != "GET":
             if streak and streak[2] >= self.limits["failures"]:
                 same = next((s for s in self.signals if s["type"] == "success-after-failures"
                              and (s["kind"], s["value"]) == (kind, value)), None)
                 if same:
                     same["logins"].append(row["id"])
                     same["to"] = row["ts"]
+                    same["unclear"] &= row["outcome"] == ev.UNCLEAR
                 else:
                     self.signals.append({
                         "type": "success-after-failures", "kind": kind, "value": value, "route": row["route"],
                         "method": row["method"], "size": streak[2], "limit": self.limits["failures"],
                         "count": streak[2] + 1, "distinct": 0, "total": streak[2] + 1,
-                        "from": streak[0], "to": row["ts"], "logins": [row["id"]], "is_auth": 1,
+                        "from": streak[0], "to": row["ts"], "logins": [row["id"]], "is_auth": 1, "unclear": row["outcome"] == ev.UNCLEAR,
                         "outcomes": collections.Counter(), "resource": None, "who": None})
             return None
         return streak
@@ -191,12 +197,16 @@ class Detector:
 
 # --- interpretation ---------------------------------------------------------
 
-BEHAVIOUR = {"brute-force", "enumeration", "credential-stuffing", "distributed-brute-force", "resource-burst"}
+BEHAVIOUR = {"brute-force", "enumeration", "credential-stuffing", "distributed-brute-force", "resource-burst",
+             wide.LOGINS, wide.ROUTES}
 CRAWLER = re.compile(r"bot\b|crawl|spider|slurp", re.I)
 
 
 def where(signal, period=0):
     """SQL condition and values selecting the events of a signal's busiest window."""
+    if signal["kind"] == "app":
+        cond, args = wide.calls_of(signal["type"], period)
+        return f"{cond} AND ts BETWEEN ? AND ?", [*args, signal["from"], signal["to"]]
     cond, args = [f"{signal['kind']}=?", "period=?", "ts BETWEEN ? AND ?"], \
                  [signal["value"], period, signal["from"], signal["to"]]
     if signal["route"]:
@@ -234,13 +244,21 @@ def others_fail_too(db, signal):
 
 
 def failures_are_visible(db, signal):
-    """These login routes do refuse credentials now and then. Otherwise "all
-    succeeded" may only mean that they answer 200 whatever happens."""
+    """The login routes behind most of these successes do refuse other clients.
+    Otherwise "all succeeded" may only mean that they answer 200 whatever happens."""
     cond, args = where(signal)
-    refused = db.execute(
-        f"SELECT COUNT(*) FROM events WHERE period=0 AND is_auth=1 AND outcome IN (?,?) AND (method, route) IN"
-        f" (SELECT method, route FROM events WHERE {cond})", [ev.UNAUTHENTICATED, ev.FORBIDDEN, *args]).fetchone()[0]
-    return refused >= 2
+    routes = db.execute(f"SELECT method, route, COUNT(*) n FROM events WHERE {cond} AND outcome=? GROUP BY method, route",
+                        [*args, ev.SUCCESS]).fetchall()
+    total = sum(r["n"] for r in routes)
+    for r in routes:
+        if r["n"] < 0.1 * total:
+            continue
+        calls, refused = db.execute(
+            f"SELECT COUNT(*), SUM(outcome=?) FROM events WHERE period=0 AND method=? AND route=? AND {signal['kind']} IS NOT ?",
+            (ev.UNAUTHENTICATED, r["method"], r["route"], signal["value"])).fetchone()
+        if (refused or 0) < max(2, 0.01 * calls):
+            return False
+    return bool(routes)
 
 
 def interpret(db, signal, baseline):
@@ -259,12 +277,22 @@ def interpret(db, signal, baseline):
         if failures_are_visible(db, signal):
             note("explains", title, detail)
         else:
-            note("weakens", title, detail + " But this route hardly ever refuses a login in these logs, so it may not record failures.")
+            note("weakens", title, detail + " But this route hardly ever refuses anyone else in these logs, so it may not record failures.")
 
     if name == "success-after-failures":
+        if signal["unclear"]:
+            note("weakens", "Unclear answer", "The text that says whether this login failed may come from the client.")
+            return [], patterns
         return ["a login succeeded right after the failures"], patterns
+    if name == "known-tool":
+        note("weakens", "Authorised test", "A test you ordered looks the same, and anyone can claim this user agent.")
+        return [f"the user agent names a known attack tool ({wide.tool_named(signal['value'])})"], patterns
 
     cond, args = where(signal)
+    seen += [f"the user agent names a known attack tool ({tool})" for tool in wide.tools_in(db, cond, args)]
+    if signal["kind"] == "app":
+        more, patterns = wide.interpret_surge(db, signal, (baseline or {}).get(name), signal["ratio"])
+        return seen + more, patterns
     agents = [r[0] for r in db.execute(f"SELECT DISTINCT agent FROM events WHERE {cond} AND agent IS NOT NULL LIMIT 5", args)]
     if any(CRAWLER.search(a) for a in agents):
         note("weakens", "Declared crawler", "The user agent says it is a crawler. Anyone can claim that; check its "
@@ -346,6 +374,9 @@ def baseline_peaks(db, limits):
             for call, window in windows.items():
                 size = max(window.peak["size"], peaks.get(call, {}).get("peak", 0))
                 peaks[call] = {"peak": size, "ratio": limits["baseline_ratio"]}
+    for name in (wide.LOGINS, wide.ROUTES):
+        window = wide.surge(db, name, lambda distinct: Window(limits["window_minutes"] * 60, distinct), period=1)
+        peaks[name] = window.peak["size"] if window.peak else 0
     return peaks
 
 
@@ -421,28 +452,39 @@ class Pseudonyms:
     def of(self, kind, value):
         if value is None:
             return None
+        if kind == "app":
+            return "all clients"
         if (kind, value) not in self.names:
             self.counts[kind] += 1
             self.names[(kind, value)] = f"{kind}-{self.counts[kind]:02d}"
         return self.names[(kind, value)]
 
-    def mask(self, text, db):
-        """Log text without the clients it may name: a user can be part of a
-        route, an action or a user agent."""
+    def mask(self, text, db, limit=120):
+        """Log text without the clients it may name, then without secrets and
+        cut: a user can be part of a route, an action or a user agent."""
         if not text:
             return text
 
         def is_user(word):
-            return len(word) >= 2 and db.execute("SELECT 1 FROM events WHERE user=? LIMIT 1", (word.lower(),)).fetchone()
+            return len(word) >= 2 and not (word.isdigit() and len(word) < 4) and db.execute(
+                "SELECT 1 FROM events WHERE user=? LIMIT 1", (word.lower(),)).fetchone()
 
+        def hide(match):
+            parts = re.split(r"([^\w]|_)", match.group())
+            if len(parts) > 40:                   # too many combinations: check the words
+                return "".join("[user]" if is_user(p) else p for p in parts)
+            for size in range(len(parts), 0, -1):
+                for i in range(len(parts) - size + 1):
+                    if is_user("".join(parts[i:i + size])):
+                        parts[i:i + size] = ["[user]"]
+            return "".join(parts)
+
+        for (kind, value), name in self.names.items():
+            if kind != "agent" and len(value) >= 4:   # an agent is shown as text
+                text = re.sub(r"(?<!\w)" + re.escape(value) + r"(?!\w)", lambda _: name, text, flags=re.I)
         if text.startswith("/"):
             text = "/".join("{id}" if is_user(p) else p for p in text.split("/"))
-        else:
-            text = re.sub(r"[^\s/;,()]{4,}", lambda m: "[user]" if is_user(m.group()) else m.group(), text)
-        for (kind, value), name in self.names.items():
-            if kind != "agent" and len(value) >= 4:   # an agent is shown as text, already redacted
-                text = re.sub(r"(?<!\w)" + re.escape(value) + r"(?!\w)", lambda _: name, text, flags=re.I)
-        return text
+        return ev.redact(re.sub(r"[\w.@+\-]+", hide, text), limit)
 
     def table(self):
         return {name: value for (_, value), name in self.names.items()}
@@ -462,7 +504,7 @@ def cite(db, signal, names):
     return [{"ref": f"F{r['file']}:L{r['line']}", "time": iso(r["ts"]), "source": r["source"], "method": r["method"],
              "route": r["route"], "status": r["status"], "outcome": r["outcome"],
              "clients": [names.of(k, r[k]) for k in ("ip", "user", "session") if r[k]],
-             "agent": ev.redact(r["agent"]) if r["agent"] else None} for r in rows]
+             "agent": r["agent"]} for r in rows]
 
 
 def measured(signal):
@@ -470,8 +512,9 @@ def measured(signal):
     lasted = f"{span}s" if span < 120 else f"{span / 60:.0f} min"
     unit = {"brute-force": "calls", "enumeration": "different resources", "credential-stuffing": "accounts",
             "distributed-brute-force": "addresses", "resource-burst": "routes",
-            "success-after-failures": "failures, then a login"}[signal["type"]]
-    return f"{signal['size']} {unit} in {lasted}"
+            "success-after-failures": "failures, then a login", wide.LOGINS: "failed logins",
+            wide.ROUTES: "routes that do not exist", "known-tool": "calls"}[signal["type"]]
+    return f"{signal['size']} {unit} in {lasted}" + (f" from {signal['distinct']} addresses" if signal["kind"] == "app" else "")
 
 
 def judge(case, capped):
@@ -483,7 +526,7 @@ def judge(case, capped):
     seen = {text for s in signals for text in s["seen"]}
     explained = [s for s in volume if any(p["effect"] == "explains" for p in s["patterns"])]
     weakened = [s for s in volume if s["patterns"]]
-    entered = any(s["type"] == "success-after-failures" for s in signals)
+    entered = any(s["type"] == "success-after-failures" and not s["unclear"] for s in signals)
     clear = [s for s in volume if s["seen"] and not s["patterns"]]
     if clear or (entered and any(s["seen"] for s in volume if s not in explained)):
         strength = "low" if capped else "high" if entered or len({t for s in clear for t in s["seen"]}) > 1 else "medium"
@@ -492,6 +535,9 @@ def judge(case, capped):
         return LEGITIMATE, "medium", explained[0]["patterns"][0]["detail"]
     if entered and not volume:
         return INCONCLUSIVE, "low", "A login worked after several failures. The account's owner can say if it was them."
+    if not volume:
+        only = signals[0]
+        return INCONCLUSIVE, "low", f"{LABELS[only['type']]}. {only['patterns'][0]['detail']}"
     if weakened:
         detail = next(p for s in weakened for p in s["patterns"])
         return INCONCLUSIVE, "low", f"{detail['title']} is a possible explanation. {detail['detail']}"
@@ -501,8 +547,16 @@ def judge(case, capped):
 def build(db, args, normaliser, files, limits, routes, baseline):
     names = Pseudonyms()
     signals = merge_views(Detector(db, limits, routes).run())
+    wide.set_suspects(db, {(s["kind"], s["value"]) for s in signals if s["type"] in BEHAVIOUR and s["kind"] != "agent"})
+    signals += wide.find_surges(db, limits, lambda distinct: Window(limits["window_minutes"] * 60, distinct))
+    signals += wide.find_tools(db, collections.Counter)
     for s in signals:
+        s["ratio"] = limits["baseline_ratio"]
         s["seen"], s["patterns"] = interpret(db, s, baseline)
+        s["hints"] = []
+        if s["type"] in BEHAVIOUR and s["kind"] != "agent":
+            pace = wide.agent_pace(db, *(where(s) if s["kind"] == "app" else (f"{s['kind']}=? AND period=0", [s["value"]])))
+            s["hints"] = [pace] if pace else []
     notes = coverage_notes(db, files, normaliser, args.start, args.end)
 
     cases = collections.OrderedDict()
@@ -537,7 +591,7 @@ def build(db, args, normaliser, files, limits, routes, baseline):
                 "also": [names.of(k, v) for k, v in s["also"]], "method": s["method"], "route": s["route"],
                 "measured": measured(s), "limit": s["limit"], "total": s["total"], "from": iso(s["from"]), "to": iso(s["to"]),
                 "answers": {k: v for k, v in sorted(s["outcomes"].items(), key=lambda kv: -kv[1])},
-                "observations": s["seen"], "patterns": s["patterns"], "events": cited})
+                "observations": s["seen"], "patterns": s["patterns"], "hints": s["hints"], "events": cited})
             if s["type"] == "success-after-failures" and not listed.issuperset(s["logins"]):
                 listed.update(s["logins"])
                 accounts = [names.of("user", r[0]) for r in db.execute(
@@ -581,10 +635,13 @@ def timeline(db, signals):
                 (last - first) / 120)
     db.execute("CREATE TEMP TABLE flagged(kind TEXT, value TEXT, PRIMARY KEY(kind, value))")
     db.executemany("INSERT OR IGNORE INTO flagged VALUES(?,?)", {(s["kind"], s["value"]) for s in signals})
+    surges = [wide.calls_of(s["type"]) for s in signals if s["kind"] == "app"]
+    conditions = [f"EXISTS(SELECT 1 FROM flagged WHERE kind='{k}' AND value={k})" for k in ev.KINDS] + \
+                 [f"COALESCE({cond}, 0)" for cond, _ in surges]
     rows = db.execute(
-        "SELECT CAST((ts-?)/? AS INT) b, COUNT(*), SUM(" + " OR ".join(
-            f"EXISTS(SELECT 1 FROM flagged WHERE kind='{k}' AND value={k})" for k in ev.KINDS) +
-        ") FROM events WHERE period=0 GROUP BY b ORDER BY b", (first, step)).fetchall()
+        f"SELECT CAST((ts-?)/? AS INT) b, COUNT(*), SUM({' OR '.join(conditions)})"
+        " FROM events WHERE period=0 GROUP BY b ORDER BY b",
+        [first, step, *(value for _, values in surges for value in values)]).fetchall()
     return {"start": iso(first), "step": step, "buckets": [[r[0], r[1], r[2] or 0] for r in rows]}
 
 

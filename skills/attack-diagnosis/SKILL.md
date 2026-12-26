@@ -1,14 +1,14 @@
 ---
-name: log-investigation
+name: attack-diagnosis
 description: >
   Diagnose from exported logs (Loki, Axiom, Datadog) whether a behaviour was an
   attack: runs octopus investigate, adds hypotheses that cite its evidence.
 triggers:
-  keywords: ["investigate logs", "was this an attack", "suspicious traffic", "brute force", "credential stuffing", "enumeration", "log analysis"]
+  keywords: ["investigate logs", "was this an attack", "suspicious traffic", "brute force", "credential stuffing", "enumeration", "attack diagnosis"]
   tools: []
 ---
 
-# /octopus:log-investigation
+# /octopus:attack-diagnosis
 
 ## Overview
 
@@ -72,6 +72,11 @@ It prints the verdict, the signals, the accounts to check first and the path of
   again with `--map user=<field>` (also `session`, `ip`, `agent`, `route`).
 - **`coverage.notes`** — a truncated or partial export can hide the attack.
   Offer to export again before drawing conclusions.
+- **`all clients`** — a signal spread over many addresses. No single client can be
+  blocked for it. Compare the logins accepted in those minutes with the places
+  each account normally signs in from.
+- **`known-tool`** and **hints** (the pace of an AI agent) support an attack and
+  never prove one. Ask whether a security test was scheduled.
 - **`check_first`** — a login accepted after a run of failures. Say this first,
   whatever the verdict.
 
@@ -125,11 +130,15 @@ investigate:
   repeat: 30            # same call, same client
   distinct: 30          # resources, routes or accounts
   window_minutes: 5
+  app_failed_logins: 30   # all clients together; raise it for a busy application
+  app_missing_routes: 30
   routes:
     "/api/status": 300
 ```
 
-A slow attack stays below them. No signal never means no attack.
+A slow attack stays below them, and so do a single exploit and a leaked
+credential used a few times. No signal never means no attack: for those, point
+to the WAF, the endpoint protection and the cloud audit logs.
 
 ## Integration with Other Skills
 

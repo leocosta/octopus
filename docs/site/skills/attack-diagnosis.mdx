@@ -1,12 +1,12 @@
 ---
-title: log-investigation
+title: attack-diagnosis
 description: Find out from exported logs whether a behaviour was an attack. Detection, evidence and verdict are computed without AI, clients appear under pseudonyms, and the result is one HTML report.
 sidebar:
   order: 33
 ---
 
 A spike in logins can be an attack, an office arriving on Monday or an app
-stuck with an old password. `log-investigation` reads the logs, groups the calls
+stuck with an old password. `attack-diagnosis` reads the logs, groups the calls
 by client over time and tells you which one the evidence supports.
 
 ## How to use it
@@ -14,7 +14,7 @@ by client over time and tells you which one the evidence supports.
 Export the period from Loki, Axiom or Datadog, then:
 
 ```
-/octopus:log-investigation loki.jsonl "login errors jumped around 14:00"
+/octopus:attack-diagnosis loki.jsonl "login errors jumped around 14:00"
 ```
 
 Or without an assistant:
@@ -37,6 +37,14 @@ and never asks for their credentials.
 | `distributed-brute-force` | One account failing from many addresses |
 | `resource-burst` | One client across many different routes |
 | `success-after-failures` | A login accepted after a run of failures |
+| `login-failure-surge` | Many addresses failing to log in at the same time |
+| `missing-route-surge` | Many addresses asking for routes that do not exist |
+| `known-tool` | The user agent of a known attack tool, such as ARTEX |
+
+The two surges add up all clients, which is how an attack that changes address on
+every call shows. The report also notes the pace of an AI agent: short bursts with
+steady pauses. That pace and a tool's name support an attack, but never decide
+the verdict alone.
 
 The client is recognised by user or customer id, session, IP address or user
 agent, whatever the field is called. The report shows which field was used, and
@@ -86,6 +94,8 @@ investigate:
   repeat: 30
   distinct: 30
   window_minutes: 5
+  app_failed_logins: 30     # all clients together
+  app_missing_routes: 30
   routes:
     "/api/status": 300
 ```
@@ -93,9 +103,15 @@ investigate:
 `--baseline <file>` compares with a normal period, such as the same hour of the
 week before.
 
+## What it cannot see
+
+A single exploit, or a leaked credential used for a few calls, looks like normal
+traffic in application logs. Those need a WAF, endpoint protection and cloud
+audit logs. It also works after the fact: it neither blocks nor alerts.
+
 ## Where it sits
 
-`log-investigation` is part of the **[tech-lead](/octopus/bundles/tech-lead/)**
+`attack-diagnosis` is part of the **[tech-lead](/octopus/bundles/tech-lead/)**
 bundle. A confirmed incident continues in
 [incident-response](/octopus/skills/incident-response/), and a cause in the code
 goes to the [security](/octopus/roles/security/) role.

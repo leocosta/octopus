@@ -1,4 +1,4 @@
-# Spec: log-investigation
+# Spec: attack-diagnosis
 
 ## Metadata
 
@@ -141,6 +141,18 @@ A client is evaluated on each identity it has, in a sliding window.
 | `distributed-brute-force` | One target account, failures from many IPs | 10 IPs in 5 min |
 | `resource-burst` | Same client across many distinct routes | 30 routes in 5 min |
 | `success-after-failures` | Successful login after a run of failures | 5 failures |
+| `login-failure-surge` | All clients together: failed logins from 10 or more addresses | 30 in 5 min |
+| `missing-route-surge` | All clients together: distinct routes that do not exist, from 10 or more addresses | 30 in 5 min |
+| `known-tool` | User agent published for an attack tool | 1 call |
+
+The two surges leave out clients already reported on their own. They need a second
+observation like any other volume: accounts that never try again from the same
+address, or routes that never worked asked by addresses that load nothing else.
+An outage, a broken release and dead links weaken them.
+
+A known tool counts as an observation, never as volume. Bursts of varying size
+with steady pauses, the pace of an AI agent, are shown as a hint and do not
+count toward the verdict.
 
 The defaults are a starting point to calibrate with real cases. They can be
 overridden per route in `.octopus.yml`. With `--baseline`, the report also states
@@ -228,7 +240,7 @@ Additive. The existing `status-page` modes keep their output.
 2. Detection, legitimate patterns, verdict, `findings.json`.
 3. `status-page-render.py`: `investigation` mode and footer parameter.
 4. `cli/lib/investigate.sh` and its entry in `commands.default`.
-5. `skills/log-investigation/SKILL.md`, `commands/log-investigation.md`, bundle.
+5. `skills/attack-diagnosis/SKILL.md`, `commands/attack-diagnosis.md`, bundle.
 6. Site pages in English and pt-BR.
 
 ## Context for Agents
@@ -275,5 +287,7 @@ Additive. The existing `status-page` modes keep their output.
 ## Changelog
 
 - **2026-12-26** — Initial draft, approved
+- **2026-12-26** — Skill renamed from `log-investigation` to `attack-diagnosis`;
+  added the two surges, known tools and the pace of an agent
 - **2026-12-26** — Implemented. The rule for independent observations was made
   precise, and the store is a temporary SQLite file

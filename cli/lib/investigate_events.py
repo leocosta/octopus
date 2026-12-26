@@ -64,6 +64,7 @@ IPV4 = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w.])")
 AUTH = re.compile(
     r"(?:^|[/_.\-\s:])(log[-_ ]?in|sign[-_ ]?in|logon|auth|authenticat(?:e|ed|ion)|oauth2?|token|"
     r"otp|mfa|2fa|passw(?:or)?d|sessions?)(?:$|[/_.\-\s:?])", re.I)
+RESULT_KEYS = {"result", "error", "err", "reason", "outcome", "message", "msg", "event", "action"}
 FAILED_TEXT = re.compile(r"\b(fail\w*|invalid|denied|unauthori[sz]ed|forbidden|reject\w*|wrong|incorrect)\b", re.I)
 OK_TEXT = re.compile(r"\b(success\w*|succeeded|ok|granted|logged in|signed in)\b", re.I)
 
@@ -77,9 +78,9 @@ PAGES = {"me", "new", "search", "list", "export", "import", "settings", "all", "
 ID_PARAM = re.compile(r"(^|_|-)(id|uuid|number|code)$|Id$", re.I)
 
 # Outcomes. "limited" is a 429; auth redirects say nothing about the result.
-SUCCESS, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, LIMITED, CLIENT_ERROR, SERVER_ERROR, UNKNOWN = (
+SUCCESS, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, LIMITED, CLIENT_ERROR, SERVER_ERROR, UNKNOWN, UNCLEAR = (
     "success", "unauthenticated", "forbidden", "not found", "rate limited", "client error",
-    "server error", "unknown")
+    "server error", "unknown", "unclear")
 LOGIN_FAILED = {UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, LIMITED, CLIENT_ERROR}
 
 
@@ -198,10 +199,20 @@ def split_route(url):
         else:
             segments.append(seg)
     ids += [v for k, v in parse_qsl(parts.query)[:20] if ID_PARAM.search(k)]
-    return redact("/".join(segments) or "/"), "/".join(ids)[:MAX_VALUE] or None
+    return redact("/".join(segments) or "/", 500), "/".join(ids)[:MAX_VALUE] or None
 
 
-def outcome_of(status, text, is_auth):
+def own_words(text, client_values=()):
+    """What the application says in a line, without what the client supplied."""
+    for value in client_values:
+        text = text.replace(str(value), " ") if value else text
+    return LOGFMT.sub(lambda m: f" {m.group(2)} " if _norm(m.group(1)) in RESULT_KEYS else " ", text[:LOGFMT_CHARS])
+
+
+def outcome_of(status, text, is_auth, client_values=()):
+    whole, text = own_words(text), own_words(text, client_values)
+    if is_auth and (status or 0) < 400 and FAILED_TEXT.search(whole) and not FAILED_TEXT.search(text):
+        return UNCLEAR                           # the failure may be the client's own words
     if status:
         if is_auth and status < 400 and FAILED_TEXT.search(text):
             return UNAUTHENTICATED               # "200 OK, login failed"
@@ -326,9 +337,8 @@ def parse_text(line):
     fields = {}
     for k, v in pairs if len(pairs) > 1 else []:  # the first wins: later ones may come from a value
         fields.setdefault(k, v[1:-1] if v[:1] == '"' else v)
-    # The pairs already hold everything: the whole line would pass a user agent
-    # off as the application's own words.
-    fields.setdefault("message", "" if pairs and len(pairs) > 1 else line[:MAX_VALUE])
+    # The whole line would pass a user agent off as the application's words.
+    fields.setdefault("message", own_words(line).strip() if fields else line[:MAX_VALUE])
     return fields
 
 
@@ -440,19 +450,17 @@ class Normaliser:
         line = REQUEST_LINE.match(str(request or ""))
         method = str(found["method"][1] or (line.group(1) if line else "")).upper()[:10]
         url = found["route"][1] or (line.group(2) if line else None)
-        action = redact(found["action"][1] or "", 60)
+        action = redact(found["action"][1] or "", 500)
         route, resource = split_route(str(url)) if url else (action or None, None)
         status = int(found["status"][1]) if found["status"][1] else None
         words = f"{action} {text}"
-        said = LOGFMT.sub(" ", words[:LOGFMT_CHARS])   # without what the client supplied
-        for value in (found["agent"][1], found["user"][1], url):
-            said = said.replace(str(value), " ") if value else said
+        supplied = (found["agent"][1], found["user"][1], url)
         is_auth = bool(AUTH.search(route or "") or (not url and AUTH.search(words)))
         if is_auth and route is None:
             route = "(login)"
 
         return {"ts": ts, "route": route, "method": method if method.isalpha() else "", "resource": resource,
-                "status": status, "outcome": outcome_of(status, said if status else words, is_auth), "is_auth": is_auth,
+                "status": status, "outcome": outcome_of(status, words, is_auth, supplied), "is_auth": is_auth,
                 "trace": str(found["trace"][1] or "")[:200] or None,
                 "identities": self._identities(found, fields, text)}
 
