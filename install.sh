@@ -142,12 +142,24 @@ check_prerequisites() {
   fi
 }
 
-# Fetch the latest release tag from GitHub API
+# Fetch the latest release tag from GitHub
 get_latest_version() {
   local latest
-  latest="$(curl -fsSL "$GITHUB_API/releases/latest" | grep '"tag_name"' | head -1 | sed 's/.*"tag_name":[[:space:]]*"//' | sed 's/".*//')"
-  if [[ -z "$latest" ]]; then
-    error "Could not determine latest version from GitHub."
+  local tag='^v?[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$'
+  latest="$(curl -fsSL --connect-timeout 10 "$GITHUB_API/releases/latest" 2>/dev/null \
+    | sed -nE 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' | head -1 || true)"
+  # The API allows few requests per network. The releases page has no such limit
+  # and redirects to the latest one.
+  if [[ ! "$latest" =~ $tag ]]; then
+    latest="$(curl -fsSLI --connect-timeout 10 -o /dev/null -w '%{url_effective}' \
+      "https://github.com/$GITHUB_REPO/releases/latest" 2>/dev/null || true)"
+    latest="${latest##*/releases/tag/}"
+  fi
+  if [[ ! "$latest" =~ $tag ]]; then
+    error "Could not find the latest version of Octopus."
+    echo "Neither the GitHub API (60 requests an hour for each network) nor the releases page answered." >&2
+    echo "Check the connection and try again, or choose a version from https://github.com/$GITHUB_REPO/releases:" >&2
+    echo "  bash install.sh --version vX.Y.Z" >&2
     exit 1
   fi
   echo "$latest"
