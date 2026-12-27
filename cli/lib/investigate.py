@@ -120,12 +120,13 @@ class Detector:
     def _client(self, kind, value, events):
         repeats, walks, routes = {}, {}, Window(self.seconds, True)
         accounts, sources = Window(self.seconds, True), Window(self.seconds, True)
-        streak = None
+        streaks = {}                              # one per login route
         for row in events:
             # On a login, the account is who is being tried, not who is trying.
             is_author = not (kind == "user" and row["is_auth"])
             if row["is_auth"]:
-                streak = self._login(kind, value, row, streak)
+                step = (row["method"], row["route"])
+                streaks[step] = self._login(kind, value, row, streaks.get(step))
                 if kind in ("ip", "agent") and row["user"]:
                     accounts.add(row, row["user"])
                 if kind == "user" and row["ip"] and row["outcome"] in ev.LOGIN_FAILED:
@@ -159,7 +160,7 @@ class Detector:
     def _login(self, kind, value, row, streak):
         """Track consecutive failed logins as [first, last, count, certain]; report
         a success that ends a run."""
-        if kind not in ("user", "ip"):
+        if kind not in ("user", "ip") or row["method"] in ("OPTIONS", "HEAD") or ev.NOT_A_LOGIN.search(row["route"] or ""):
             return streak
         if streak and row["ts"] - streak[1] > FAILURE_GAP:
             streak = None

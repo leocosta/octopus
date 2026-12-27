@@ -45,6 +45,11 @@ check "a route scan raises resource-burst"       t_signal route-scan resource-bu
 t_check_first() { run "$LOGS/attack-brute-force-in.ndjson"; contains "check-first|" "$OUTPUT"; }
 check "a login after many failures is listed first" t_check_first
 
+for name in not-a-login-preflight not-a-login-recovery not-a-login-sign-up not-a-login-other-step sign-up-errors; do
+  run "$LOGS/$name.ndjson"
+  check "$name: no login is reported as accepted" lacks "check-first|" echo "$OUTPUT"
+done
+
 # --- every export gives the same answer --------------------------------------
 summary_of() { field '(f["verdict"], f["period"]["events"], sorted((e["signal"], e["measured"], e["total"]) for e in f["evidence"]))'; }
 run "$LOGS/attack-stuffing.ndjson"; WANT="$(summary_of)"

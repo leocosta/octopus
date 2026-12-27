@@ -280,3 +280,18 @@ with open(os.path.join(OUT, "trick-cut-line.log"), "w") as fh:
                  f'client_ip=192.0.2.{i % 250} userId=made-up-{i} login failed\n')
 write("trick-overlap.ndjson", noise + [dict(r, status_code=200, userId="xfailed", user_agent="failed failed", message=(
     "login xfailed failed failed " + ("rejected" if r["status_code"] == 401 else "ok"))) for r in ATTACKS["brute-force-in"]])
+
+# What follows a run of failed logins and is not a login that worked.
+def after_failures(*calls):
+    return noise + [login(60 + i * 5, BAD, "owner@example.com") for i in range(12)] + [call(150 + i, BAD, *c) for i, c in enumerate(calls)]
+
+
+for name, calls in {
+    "preflight": [("OPTIONS", "/api/login", 204), ("HEAD", "/api/login", 200)],
+    "recovery": [("POST", "/auth/forgot-password", 204), ("POST", "/password/reset", 200)],
+    "sign-up": [("POST", "/auth/register", 201), ("POST", "/auth/logout", 200), ("POST", "/auth/refresh", 200)],
+    "other-step": [("POST", "/auth/choose-workspace", 200)],
+}.items():
+    write(f"not-a-login-{name}.ndjson", after_failures(*calls))
+write("sign-up-errors.ndjson", noise + [call(60 + i * 5, BAD, "POST", "/auth/register", 400) for i in range(12)]
+      + [call(150, BAD, "POST", "/auth/token", 200)])
