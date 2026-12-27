@@ -25,6 +25,10 @@ Usage (the PreToolUse payload JSON on stdin):
     python3 hook_git.py commit-dirs   one line per `git commit`: the directory
                                       it runs in (after cd / -C); "." when a
                                       commit may run but cannot be located
+    python3 hook_git.py commit-files  the files whose working copy the command
+                                      itself commits (`git add`, `commit -a`,
+                                      a pathspec), as NUL-terminated pairs:
+                                      repository top level, path in it
     python3 hook_git.py has push      exit 0 if any invocation is `git push`,
                                       else exit 1
 
@@ -382,6 +386,8 @@ def invocations(command, cwd=".", env=None, depth=0):
         dash = GIT_DASH.fullmatch(posixpath.basename(rest[0].replace("\\", "/")).lower())
         if dash:                         # git-commit … == git commit …
             rest, ridx = ["git", dash.group(1)] + rest[1:], [ridx[0]] + ridx
+        # `xargs git add x`: more arguments arrive that the text does not show.
+        fed = any(posixpath.basename(t) in ("xargs", "parallel") for t in seg[:len(seg) - len(rest) + 1])
         config, gcwd, j = [], cwd, 1
         while j < len(rest) and rest[j].startswith("-"):
             opt = rest[j]
@@ -406,7 +412,7 @@ def invocations(command, cwd=".", env=None, depth=0):
         # literal floor can exempt exactly those tokens; None when nested
         # (bash -c, a heredoc script), whose words are not in that stream.
         yield {"env": local, "config": config, "cwd": gcwd,
-               "sub": rest[j], "args": rest[j + 1:], "depth": depth,
+               "sub": rest[j], "args": rest[j + 1:], "depth": depth, "fed": fed,
                "arg_idx": ridx[j + 1:] if depth == 0 and None not in ridx else None}
 
 
@@ -744,22 +750,215 @@ def _unresolved_program(command):
         return True
 
 
-def _commit_sub(inv):
-    """True when the invocation is a commit, directly or through an alias."""
-    if inv["sub"] == "commit":
-        return True
+def _alias_body(inv):
+    """What the subcommand stands for: the alias body, "" for a builtin or a
+    name that is no alias, UNKNOWN_ALIAS when it cannot be resolved."""
     if inv["sub"] in BUILTINS:
-        return False
+        return ""
     aliases = {kv.split("=", 1)[0][len("alias."):].lower(): kv.split("=", 1)[1]
                for kv in inv["config"] if kv.lower().startswith("alias.") and "=" in kv}
     body = aliases.get(inv["sub"].lower())
     if body is None:
         if inv["cwd"] is None:
-            return True                  # unresolvable: assume it may commit
+            return UNKNOWN_ALIAS
         body = _configured_alias(inv["sub"], inv["cwd"]) or ""
-        if body == UNKNOWN_ALIAS:
-            return True
+    return body
+
+
+def _commit_sub(inv):
+    """True when the invocation is a commit, directly or through an alias."""
+    if inv["sub"] == "commit":
+        return True
+    body = _alias_body(inv)
+    if body == UNKNOWN_ALIAS:
+        return True                      # unresolvable: assume it may commit
     return body.lstrip("!").split()[:1] == ["commit"] or "commit" in body
+
+
+# A pathspec for the whole repository, whatever directory git runs in.
+WHOLE_REPO = ":/"
+
+
+# What the shell, or `find -exec`, turns into another path: ~/x, `x`, {a..b}, {}.
+REWRITTEN = re.compile(r"^~|`|\{[^}]*\.\.[^}]*\}|\{\}")
+
+
+def _paths_or_whole(paths):
+    """The pathspecs, or the whole repository when one of them is still to be
+    expanded and the parser cannot tell what it names."""
+    return [WHOLE_REPO] if any(EXPANDS.search(p) or REWRITTEN.search(p) for p in paths) else paths
+
+
+def _abbreviates(arg, names):
+    """True when git may read the long option `arg` as one of `names`: it
+    accepts any unambiguous prefix. An ambiguous one fails, so it counts too."""
+    name = arg.partition("=")[0]
+    return len(name) > 2 and any(full.startswith(name) for full in names)
+
+
+def _commit_pathspecs(args):
+    """Pathspecs `git commit <args>` takes from the working copy; empty when
+    it commits the index as it is."""
+    paths, i = [], 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            paths += args[i + 1:]
+            break
+        if a.startswith("--"):
+            name, eq, _ = a.partition("=")
+            if _abbreviates(a, COMMIT_LONG_FROM_DISK):
+                return [WHOLE_REPO]
+            if _abbreviates(a, COMMIT_LONG_WITH_VALUE) and not eq:
+                i += 1
+        elif a.startswith("-") and len(a) > 1:
+            for k, ch in enumerate(a[1:], 1):
+                if ch in "ap":
+                    return [WHOLE_REPO]
+                if ch in COMMIT_SHORT_WITH_VALUE:
+                    i += k == len(a) - 1     # the value is the next token
+                    break
+                if ch in COMMIT_SHORT_OPTIONAL:
+                    break
+        else:
+            paths.append(a)
+        i += 1
+    return _paths_or_whole(paths)
+
+
+def _add_pathspecs(args):
+    """(ls-files selection, pathspecs) for what `git add <args>` stages."""
+    end = args.index("--") if "--" in args else len(args)
+    opts = [a for a in args[:end] if a.startswith("-")]
+    paths = [a for a in args[:end] if not a.startswith("-")] + args[end + 1:]
+    short = "".join(o[1:] for o in opts if not o.startswith("--"))
+    # Without a path: -A/-u, a list read from a file, or paths xargs appends.
+    if not paths or any(_abbreviates(o, ("--pathspec-from-file",)) for o in opts):
+        paths = [WHOLE_REPO]
+    if "u" in short or any(_abbreviates(o, ("--update",)) for o in opts):
+        select = TRACKED
+    elif "f" in short or any(_abbreviates(o, ("--force",)) for o in opts):
+        select = TRACKED + ["-o"]
+    else:
+        select = TRACKED_AND_NEW
+    return select, _paths_or_whole(paths)
+
+
+COMMIT_LONG_FROM_DISK = ("--all", "--patch", "--interactive", "--pathspec-from-file")
+TRACKED = ["-c"]
+TRACKED_AND_NEW = ["-c", "-o", "--exclude-standard"]
+# From `git` to its subcommand, over options such as `-C $(pwd)`.
+TO_SUB = r"\bgit\b(?:\$ ?\([^()]*\)|`[^`]*`|[^;&|\n()`])*?"
+TEXT_ADD = re.compile(TO_SUB + r"\b(add|stage)\b")
+TEXT_COMMIT = re.compile(TO_SUB + r"\bcommit\b")
+# A message that runs git, unlike the usual `-m "$(cat <<'EOF' … EOF)"`.
+RUNS_GIT = re.compile(r"(\$\(|`)(?!\s*cat\s*<<)[^)`]*\bgit\b")
+TEXT_COMMIT_ALL = re.compile(r"\bcommit\b[^;&|\n]*\s(--all\b|-[a-zA-Z]*a)")
+
+
+def _runnable_text(command, invs):
+    """The command without what is provably data: commit message values and
+    heredoc bodies read by cat."""
+    try:
+        tokens = _tokens(_scan(command))
+    except ParseError:
+        return command
+    exempt = {inv["arg_idx"][r] for inv in invs or []
+              if inv["sub"] == "commit" and inv["arg_idx"] is not None
+              for r in _commit_scan(inv["args"])[1]
+              if not RUNS_GIT.search(inv["args"][r])}
+    return "\n".join([" ".join(t for n, t in enumerate(tokens) if n not in exempt)]
+                     + _code_bodies(command))
+
+
+def _moves_in_subshell(command):
+    """A `( cd x … )` restores the directory when it closes, which the parser
+    does not model: every directory it computed is then a guess."""
+    try:
+        tokens = _tokens(_scan(command))
+    except ParseError:
+        return True
+    opens = any("(" in t and set(t) <= set(";&|()") for t in tokens)
+    return opens and bool({"cd", "pushd", "popd"} & set(tokens))
+
+
+def _commit_scopes(invs, command, opaque):
+    """Yield (directory, ls-files selection, pathspecs) for what the command
+    moves from the working copy into a commit."""
+    staged, has_commit, parsed_commits, parsed_adds = [], False, 0, 0
+    unsure_where = _moves_in_subshell(command)
+    for inv in invs or []:
+        where = inv["cwd"]
+        sub, args = inv["sub"], inv["args"]
+        body = _alias_body(inv) if sub not in ("add", "stage", "commit") else ""
+        words = body.split()
+        if words[:1] and words[0] in ("add", "stage", "commit"):
+            sub, args, body = words[0], words[1:] + args, ""
+        scopes = []
+        if sub in ("add", "stage"):
+            parsed_adds += inv["sub"] == sub      # an alias is not in the text
+            scopes.append(_add_pathspecs(args))
+        elif sub == "commit":
+            scopes.append((TRACKED, _commit_pathspecs(args)))
+        elif re.search(r"\badd\b", body):    # an alias that runs a script
+            scopes.append((TRACKED_AND_NEW, [WHOLE_REPO]))
+        elif "commit" in body or body == UNKNOWN_ALIAS:
+            scopes.append((TRACKED, [WHOLE_REPO]))
+        for select, paths in scopes:
+            if not paths and not inv["fed"]:
+                continue
+            if where is None or unsure_where or inv["fed"]:
+                paths = [WHOLE_REPO]
+            staged.append((where or ".", select, paths))
+            if unsure_where and where not in (None, "."):
+                staged.append((".", select, paths))
+        if sub == "commit" or "commit" in body or body == UNKNOWN_ALIAS:
+            has_commit = True
+            parsed_commits += inv["sub"] == "commit"
+            yield from staged                 # an add after the last commit stays out
+            staged = []
+    if (invs is None or opaque) and re.search(r"\bgit\b[^;&|\n]*\bcommit\b", command):
+        # The parser may have missed the commit or an add: decide on the text.
+        text = _runnable_text(command, invs)
+        if len(TEXT_COMMIT.findall(text)) > parsed_commits or not has_commit:
+            yield from staged             # a hidden commit may take these
+        if len(TEXT_ADD.findall(text)) > parsed_adds:
+            yield ".", TRACKED_AND_NEW, [WHOLE_REPO]
+        elif not has_commit and TEXT_COMMIT_ALL.search(text):
+            yield ".", TRACKED, [WHOLE_REPO]
+
+
+def _git_lines(cwd, args):
+    """NUL-separated output of a read-only git command, None when it fails.
+    The directory may be an untrusted clone: no code from its config."""
+    try:
+        out = subprocess.run(["git", "-c", "core.fsmonitor=false",
+                              "-c", "core.hooksPath=/dev/null", "-C", cwd] + args,
+                             capture_output=True, timeout=30,
+                             env=dict(os.environ, GIT_CONFIG_NOSYSTEM="1",
+                                      GIT_NO_LAZY_FETCH="1"))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.split(b"\0") if out.returncode == 0 else None
+
+
+def _print_commit_files(scopes):
+    seen = set()
+    for cwd, select, paths in scopes:
+        # ls-files only lists names. `diff`, `status` or `ls-files -m` would
+        # compare contents, and that runs the filters the repository names.
+        # A directory or pathspec git refuses falls back to a wider listing.
+        for where, spec in ((cwd, paths), (cwd, [WHOLE_REPO]), (".", [WHOLE_REPO])):
+            top = _git_lines(where, ["rev-parse", "--show-toplevel"])
+            files = top and _git_lines(where, ["ls-files", "-z", "--full-name"] + select + ["--"] + spec)
+            if files is not None:
+                break
+        for name in files or []:
+            pair = top[0].rstrip(b"\r\n") + b"\0" + name + b"\0"
+            if name and pair not in seen:
+                seen.add(pair)
+                sys.stdout.buffer.write(pair)
+    sys.stdout.buffer.flush()
 
 
 def main(argv):
@@ -812,11 +1011,14 @@ def main(argv):
         for d in dirs:
             print(d)
         return 0
+    if mode == "commit-files":
+        _print_commit_files(_commit_scopes(invs, command, opaque))
+        return 0
     if mode == "has" and len(argv) > 2:
         if invs is None:
             return 0 if f"git {argv[2]}" in command else 1
         return 0 if any(inv["sub"] == argv[2] for inv in invs) else 1
-    print(f"usage: {argv[0]} no-verify | commit-dirs | has <subcommand>")
+    print(f"usage: {argv[0]} no-verify | commit-dirs | commit-files | has <subcommand>")
     return 64
 
 
@@ -848,7 +1050,8 @@ def _guarded_main(argv):
             # A command that runs git and that the guard failed to read: block.
             print(f"the guard could not check this git command ({exc.__class__.__name__})")
             return 2
-        print(f"internal error: {exc.__class__.__name__}: {exc}")
+        print(f"internal error: {exc.__class__.__name__}: {exc}",
+              file=sys.stderr if mode == "commit-files" else sys.stdout)
         return 3
 
 

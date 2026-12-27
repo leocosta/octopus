@@ -61,7 +61,7 @@ Run once at the start, before any audit:
    the patterns here; reference them directly.
 3. Produce a `file → [domains]` map. Domains in v1:
    `money`, `tenant`, `webhook`, `auth`, `api-contract`,
-   `frontend-consumer`, `secrets`, `config`.
+   `frontend-consumer`, `secrets`, `injection`, `config`.
 
 If the diff is empty, print `audit-all: no changes to review` and
 exit 0. Do not proceed to dispatch.
@@ -77,7 +77,7 @@ dispatched subagent gets:
 - The subset of files tagged with at least one of the audit's
   domains (audit-money gets files tagged `money`; audit-tenant
   gets files tagged `tenant`; audit-security gets files tagged
-  `secrets` or `auth`; audit-contracts gets files tagged
+  `secrets`, `auth` or `injection`; audit-contracts gets files tagged
   `api-contract` or `frontend-consumer`).
 - The same `<ref>` and `--base`.
 - Instruction to produce output in the audit's existing format,

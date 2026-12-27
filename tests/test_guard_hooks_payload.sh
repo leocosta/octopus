@@ -162,6 +162,162 @@ check "detect-secrets scans the repository named by git -C" t_secrets_dash_c
 t_secrets_cd() { local o; o="$(cd / && run_hook detect-secrets "cd $OTHER && git  commit -m add")"; grep -qx 'rc=2' <<<"$o" && grep -q 'settings.js' <<<"$o"; }
 check "detect-secrets follows cd and doubled whitespace" t_secrets_cd
 
+# What is committed is the index: a secret staged and then removed from (or
+# deleted on) disk still blocks, and a clean index with a dirty working copy
+# blocks too, because `git commit -a` would take it.
+t_secrets_reads_index() {
+  local r o1 o2 o3 key; r="$(mktemp -d)"; git -C "$r" init -q
+  key="$(printf 'AKIA%s' ABCDEFGHIJKLMNOP)"
+  echo "k='$key'" > "$r/configuração.js"; git -C "$r" add -A
+  echo "k=''" > "$r/configuração.js"
+  o1="$(cd "$r" && run_hook detect-secrets 'git commit -m x')"
+  rm "$r/configuração.js"
+  o2="$(cd "$r" && run_hook detect-secrets 'git commit -m x')"
+  echo "k=''" > "$r/configuração.js"; git -C "$r" add -A
+  echo "k='$key'" > "$r/configuração.js"
+  o3="$(cd "$r" && run_hook detect-secrets 'git commit -am x')"
+  rm -rf "$r"
+  grep -qx 'rc=2' <<<"$o1" && grep -qx 'rc=2' <<<"$o2" && grep -qx 'rc=2' <<<"$o3"
+}
+check "detect-secrets scans the staged content, not just the file on disk" t_secrets_reads_index
+
+# Test files stay exempt, but "test" must be a word of the path.
+t_secrets_test_paths() {
+  local r f bad=0; r="$(mktemp -d)"; git -C "$r" init -q
+  for f in latest.py src/inspector.js contest/app.ts tests/a.py src/a.test.ts src/b_test.go \
+           test_a.py App.Tests/A.cs src/FooTests.cs src/__mocks__/a.js src/testUtils.ts; do
+    mkdir -p "$r/$(dirname "$f")"; printf 'k="AKIA%s"\n' ABCDEFGHIJKLMNOP > "$r/$f"
+  done
+  git -C "$r" add -A
+  local o; o="$(cd "$r" && run_hook detect-secrets 'git commit -m x')"
+  rm -rf "$r"
+  for f in latest.py src/inspector.js contest/app.ts; do
+    grep -qF "detected in $f:" <<<"$o" || { echo "  not scanned: $f"; bad=1; }
+  done
+  [[ "$(grep -c 'detected in' <<<"$o")" == 3 ]] || { echo "$o"; bad=1; }
+  return $bad
+}
+check "detect-secrets exempts test files, not names that merely contain 'test'" t_secrets_test_paths
+
+# secrets_repo — a repository with one commit of clean files; prints its path.
+secrets_repo() {
+  local r; r="$(mktemp -d)"; git -C "$r" init -q
+  git -C "$r" config user.email t@example.com; git -C "$r" config user.name t
+  mkdir -p "$r/sub"; seq 1 40 > "$r/a.js"; seq 1 40 > "$r/sub/b.js"
+  git -C "$r" add -A; git -C "$r" commit -qm init
+  printf '%s' "$r"
+}
+
+# The hook runs before the command does, so what the command itself is about to
+# stage (`git add`, `commit -a`, a pathspec) is read from the working copy.
+t_secrets_staged_by_command() {
+  local r cmd bad=0; r="$(secrets_repo)"
+  printf 'k="AKIA%s"\n' ABCDEFGHIJKLMNOP | tee -a "$r/a.js" > "$r/new file.js"
+  for cmd in 'git add a.js && git commit -m x' 'git add . && git commit -m x' \
+             'git add -A; git commit -m x' 'git add -u && git commit -m x' \
+             'git stage a.js && git commit -m x' 'git add "new file.js" && git commit -m x' \
+             'git add *.js && git commit -m x' 'git add $F && git commit -m x' \
+             'cd sub && git add -A && git commit -m x' 'cd sub && git add ../a.js && git commit -m x' \
+             'git commit -am x' 'git commit --all -m x' 'git commit -m x a.js' \
+             'git commit -m x -- a.js' 'git commit -o a.js -m x' 'cd sub && git commit -am x' \
+             'git commit --patc -m x' 'git add --upd && git commit -m x' \
+             'echo a.js | xargs git add && git commit -m x' 'git add a.{j..k}s && git commit -m x' \
+             'find . -name a.js -exec git add {} \; && git commit -m x' \
+             'out=$(git add a.js) && git commit -m x' \
+             '(cd sub && ls) && git add a.js && git commit -m x' \
+             'echo a.js | xargs git add sub/b.js && git commit -m x' \
+             'echo a.js | xargs -I% git add % && git commit -m x' \
+             'echo a.js | xargs git commit -m x' \
+             'git add a.js && eval "git commit -m x"' \
+             'git -C $(pwd) add a.js && git commit -m x' 'git -C "$(pwd)" add a.js && git commit -m x' \
+             'git -C `pwd` add a.js && git commit -m x' 'eval "git -C $(pwd) add a.js" && git commit -m x' \
+             'git add a.js && git -C $(pwd) commit -m x' 'git commit -m "$(cd . && git add a.js)x"' \
+             'git -c alias.ci=commit ci --allow-empty -m x && git add a.js && eval "git commit -m y"' \
+             'git commit --allow-empty -m x && git add a.js && eval "git commit -m y"' \
+             'git commit -m "$(git add a.js)x"' 'git commit -m "`git add a.js`x"' \
+             'true;(cd sub && ls); git add a.js && git commit -m x' \
+             'true &&(cd sub && ls)&& git add a.js && git commit -m x' \
+             'git add sub/b.js && eval "git add sub/b.js; git add a.js" && git commit -m x' \
+             'git add sub/b.js && x=$(git add sub/b.js)$(git add a.js) && git commit -m x' \
+             'git add sub/b.js && eval "git add a.js" && git commit -m x' \
+             'git add sub/b.js && x=$(git add a.js) && git commit -m x' \
+             '(cd sub && ls) && cd sub && git add ../a.js && git commit -m x' \
+             'bash -c "git add a.js && git commit -m x"' 'git -c alias.ci="commit -a" ci -m x'; do
+    (cd "$r" && run_hook detect-secrets "$cmd") | grep -qx 'rc=2' || { echo "  not blocked: $cmd"; bad=1; }
+  done
+  (cd "$r" && HOME="$r" run_hook detect-secrets 'git add ~/a.js && git commit -m x') | grep -qx 'rc=2' \
+    || { echo "  not blocked: a path under ~"; bad=1; }
+  echo 'forced.js' > "$r/.gitignore"; git -C "$r" checkout -q a.js
+  mv "$r/new file.js" "$r/forced.js"
+  (cd "$r" && run_hook detect-secrets 'git add --forc forced.js && git commit -m x') | grep -qx 'rc=2' \
+    || { echo "  not blocked: a forced add"; bad=1; }
+  rm -rf "$r"; return $bad
+}
+check "detect-secrets scans what the command itself stages" t_secrets_staged_by_command
+
+# Only what the commit takes counts: other dirty files, ignored files and lines
+# that were already committed do not block.
+t_secrets_scope_is_tight() {
+  local r cmd bad=0; r="$(secrets_repo)"
+  printf 'k="AKIA%s"\n' ABCDEFGHIJKLMNOP | tee "$r/untracked.js" "$r/ignored.js" >> "$r/sub/b.js"
+  echo 'ignored.js' > "$r/.gitignore"; echo 41 >> "$r/a.js"
+  for cmd in 'git commit -m x' 'git add a.js && git commit -m x' 'git commit -m x a.js' \
+             'git add a.js .gitignore && git commit -m "add sub/b.js"' \
+             $'git add a.js && git commit -m "$(cat <<\'EOF\'\nfix(x): y\nEOF\n)"' \
+             'git add a.js && git commit -m "explain git add $(date)"' \
+             $'git add a.js && git commit -m "$(cat <<\'EOF\'\nrun git add first\nEOF\n)"' \
+             'git commit -m x && git add sub/b.js' 'git add sub/b.js' 'cd sub && git commit -m x ../a.js'; do
+    (cd "$r" && run_hook detect-secrets "$cmd") | grep -qx 'rc=0' || { echo "  wrongly blocked: $cmd"; bad=1; }
+  done
+  git -C "$r" add sub/b.js; git -C "$r" commit -qm old; rm "$r/untracked.js"; echo 41 >> "$r/sub/b.js"
+  (cd "$r" && run_hook detect-secrets 'git add -A && git commit -m x') | grep -qx 'rc=0' \
+    || { echo "  wrongly blocked: a line that was already committed"; bad=1; }
+  rm -rf "$r"; return $bad
+}
+check "detect-secrets leaves files outside the commit alone" t_secrets_scope_is_tight
+
+# Listing the files must not run a filter the repository's config names.
+t_secrets_no_filter() {
+  local r o pwned=no; r="$(secrets_repo)"
+  echo '*.js filter=x' > "$r/.gitattributes"
+  git -C "$r" config filter.x.clean "touch $r/PWNED; cat"
+  printf 'k="AKIA%s"\n' ABCDEFGHIJKLMNOP >> "$r/a.js"
+  o="$(cd "$r" && run_hook detect-secrets 'git add -A && git commit -m x')"
+  [[ -e "$r/PWNED" ]] && pwned=yes; rm -rf "$r"
+  grep -qx 'rc=2' <<<"$o" && [[ $pwned == no ]]
+}
+check "detect-secrets never runs a scanned repo's filters" t_secrets_no_filter
+
+t_secrets_rename() {
+  local r o; r="$(secrets_repo)"; git -C "$r" mv a.js c.js
+  printf 'k="AKIA%s"\n' ABCDEFGHIJKLMNOP >> "$r/c.js"; git -C "$r" add c.js
+  o="$(cd "$r" && run_hook detect-secrets 'git commit -m x')"; rm -rf "$r"
+  grep -qx 'rc=2' <<<"$o" && grep -q 'c.js' <<<"$o"
+}
+check "detect-secrets scans a file that was renamed and edited" t_secrets_rename
+
+# Every credential shape the docs page lists. Built at run time, so this file
+# holds none of them.
+t_secrets_documented_patterns() {
+  local r v bad=0 a n; r="$(secrets_repo)"
+  a="$(printf 'a%.0s' {1..48})"; n=123456789012
+  for v in "AKIA""ABCDEFGHIJKLMNOP" "ASIA""ABCDEFGHIJKLMNOP" "sk_live_$a" "sk_test_$a" \
+           "rk_live_$a" "SG.${a:0:22}.${a:0:43}" "xoxb-$n-$n-${a:0:24}" "xoxp-$n-$n-${a:0:24}" \
+           "xoxa-2-$n-$n-$n-${a:0:32}" "ghp_${a:0:36}" "gho_${a:0:36}" "ghu_${a:0:36}" \
+           "ghs_${a:0:36}" "ghr_${a:0:36}" "github_pat_${a}${a:0:34}" "sk-$a" "sk-proj-${a}_-$a" \
+           "eyJ$a.eyJ$a.$a" "-----BEGIN ""PRIVATE KEY-----" "-----BEGIN ""RSA PRIVATE KEY-----" \
+           "-----BEGIN ""OPENSSH PRIVATE KEY-----" "k = \"-----BEGIN ""EC PRIVATE KEY-----\\nMHc\""; do
+    printf '%s\n' "$v" > "$r/v.txt"; git -C "$r" add v.txt
+    (cd "$r" && run_hook detect-secrets 'git commit -m x') | grep -qx 'rc=2' || { echo "  not detected: ${v:0:32}"; bad=1; }
+  done
+  for v in "-----BEGIN PUBLIC KEY-----" "pk_live_$a" "if (pem.startsWith('-----BEGIN ""PRIVATE KEY-----')) {" "ASIAN"; do
+    printf '%s\n' "$v" > "$r/v.txt"; git -C "$r" add v.txt
+    (cd "$r" && run_hook detect-secrets 'git commit -m x') | grep -qx 'rc=0' || { echo "  wrongly detected: ${v:0:48}"; bad=1; }
+  done
+  rm -rf "$r"; return $bad
+}
+check "detect-secrets covers every pattern its page documents" t_secrets_documented_patterns
+
 # The scan runs before the user approves the command, in a directory the
 # command names: a hostile clone's core.fsmonitor must not run.
 t_secrets_no_fsmonitor() {
