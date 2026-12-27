@@ -326,7 +326,10 @@ def interpret(db, signal, baseline):
                 note_logins_work("Working logins", "Almost every one of these calls succeeded.")
             if others_fail_too(db, signal):
                 note("weakens", "Login outage", "Logins also fail for most other clients in the period.")
-            if tried <= 1 and failed >= 0.5:
+            if tried == 0 and failed >= 0.5:
+                note("weakens", "Unknown account", "These logs do not say which account was tried. An app stuck with an "
+                     "old password looks the same as a brute force; the application's own logs can tell.")
+            if tried == 1 and failed >= 0.5:
                 note("weakens", "Outdated credential", "One client on one account: an app or job stuck with an old "
                      "password looks the same.")
         else:

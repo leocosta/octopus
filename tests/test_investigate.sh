@@ -59,6 +59,13 @@ check "a partial Axiom result is reported"      t_gap axiom-legacy.json "marked 
 check "a cut Datadog export is reported"        t_gap datadog-cut.ndjson "more results follow"
 check "the Datadog host is not taken for a client" lacks "10.0.0.7" cat "$LAST/identities.json"
 
+run "$LOGS/railway.jsonl"
+check "a Railway export names the address and the user agent" test "$(field 'sorted(i["field"] for i in f["identification"])')" = "['clientUa', 'srcIp']"
+check "an unknown account is not called a single one" contains "do not say which account" "$(field 'str(f["evidence"])')"
+run "$LOGS/serilog.jsonl"
+check "compact Serilog events are read"         test "$(field 'f["period"]["events"]')" -gt 100
+check "events without a client are a gap"       contains "name no client" "$OUTPUT"
+
 # --- who made the call -------------------------------------------------------
 run "$LOGS/proxy.ndjson"
 check "a proxy address caps the confidence"     test "$(field 'f["confidence"]')" = low

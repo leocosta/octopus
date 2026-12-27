@@ -317,3 +317,10 @@ for name, seen, address in (("barely-known", 1, "203.0.113.{}"), ("one-origin", 
     helpers = [(address.format(p + 60), f"helper{p}@example.com") for p in range(6)]
     write(f"vouch-{name}-normal.ndjson", usual() + [call(i * 40, ip, "GET", "/home", 200, user) for ip, user in helpers for i in range(seen)])
     write(f"vouch-{name}.ndjson", usual() + leak + [call(300 + i * 50, ip, "GET", path, 200, user) for ip, user in helpers for i, path in enumerate(SECRET)])
+
+# A hosting proxy (Railway) and compact Serilog, as their exports name things.
+write("railway.jsonl", [{"timestamp": r["timestamp"], "message": "", "requestId": f"r{i}", "method": r["method"], "path": r["path"],
+                         "httpStatus": r["status_code"], "srcIp": r["client_ip"], "clientUa": "norma/0.4" if r["client_ip"] == BAD else BROWSER,
+                         "upstreamAddress": "http://10.1.2.3:8080"} for i, r in enumerate(noise + ATTACKS["spraying"])])
+write("serilog.jsonl", [{"@t": r["timestamp"], "@mt": "HTTP {RequestMethod} {RequestPath} responded {StatusCode}", "RequestMethod": r["method"],
+                         "RequestPath": r["path"], "StatusCode": r["status_code"], "CorrelationId": f"c{i}"} for i, r in enumerate(noise)])
