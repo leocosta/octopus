@@ -40,3 +40,4 @@ standup|Standup digest — done, in progress, awaiting review, blocked — from 
 status-page|Render a consigliere state.md or the roadmap into one self-contained, shareable HTML page
 incident|Incident record — open, update, close, postmortem — with an append-only UTC timeline
 impact|Impact report — commits, assistant co-authorship, PRs, reviews and session activity over a window
+investigate|Diagnose from exported logs whether a behaviour was an attack, as an HTML report under pseudonyms

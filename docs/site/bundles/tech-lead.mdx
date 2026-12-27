@@ -18,7 +18,8 @@ why, `onboarding` ramps a hire, `definition-of-done` makes "done" explicit,
 `standards` answers "what's our rule for X", `continuous-learning` (team mode)
 turns recurring review feedback into rules, `audit-fleet` shows where the
 fleet drifts, `fleet-bootstrap` converges it, `incident-response` turns an
-outage into a blameless postmortem with tracked action items, `standup`
+outage into a blameless postmortem with tracked action items,
+`attack-diagnosis` tells an attack from a busy client in exported logs, `standup`
 writes the daily update from what git and the PRs already know, and
 `impact-report` answers what the team's assistant usage is shipping. Without a bundle, a lead would
 assemble all of that by hand. `tech-lead` is the composition.
@@ -50,6 +51,7 @@ skills:
   - audit-fleet          # cross-repo adoption + drift audit (control-plane)
   - fleet-bootstrap      # converge the fleet onto a layered standard (control-plane)
   - incident-response    # triage → updates → blameless postmortem on an append-only record
+  - attack-diagnosis    # was this an attack? evidence and verdict from exported logs
   - standup              # done / in progress / blocked from git, PRs and the roadmap
   - impact-report        # commits, co-authorship, PRs, sessions (metadata only)
 roles:

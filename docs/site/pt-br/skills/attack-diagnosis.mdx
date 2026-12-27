@@ -1,0 +1,122 @@
+---
+title: attack-diagnosis
+description: Descubra, a partir de logs exportados, se um comportamento foi um ataque. Detecção, evidências e veredito são calculados sem IA, os clientes aparecem sob pseudônimos e o resultado é um único relatório HTML.
+sidebar:
+  order: 33
+source_hash: "sha256:0cbdfb06cbe9c85ff6d3c9371070e5ca4ce7bffb42d8aa980b800ec769a68b05"
+needs_retranslation: false
+---
+
+Um pico de logins pode ser um ataque, um escritório chegando na segunda-feira ou
+um app preso a uma senha antiga. O `attack-diagnosis` lê os logs, agrupa as
+chamadas por cliente ao longo do tempo e diz qual dessas explicações as
+evidências sustentam.
+
+## Como usar
+
+Exporte o período do Loki, Axiom ou Datadog e rode:
+
+```
+/octopus:attack-diagnosis loki.jsonl "os erros de login subiram por volta das 14h"
+```
+
+Ou sem assistente:
+
+```
+octopus investigate run loki.jsonl --title "Pico de login" --from 2026-01-15T14:00:00Z
+```
+
+JSON por linha, logfmt e access logs também funcionam, e dá para combinar vários
+arquivos. A skill traz uma consulta de exportação pronta para cada ferramenta. O
+Octopus nunca se conecta a elas nem pede suas credenciais.
+
+## O que ele procura
+
+| Sinal | Comportamento |
+|---|---|
+| `brute-force` | Um cliente repetindo a mesma chamada |
+| `enumeration` | Um cliente percorrendo muitos recursos (`/orders/1`, `/orders/2`…) |
+| `credential-stuffing` | Uma origem tentando muitas contas |
+| `distributed-brute-force` | Uma conta falhando a partir de muitos endereços |
+| `resource-burst` | Um cliente em muitas rotas diferentes |
+| `success-after-failures` | Um login aceito depois de uma série de falhas |
+| `login-failure-surge` | Muitos endereços falhando no login ao mesmo tempo |
+| `missing-route-surge` | Muitos endereços pedindo rotas que não existem |
+| `known-tool` | O user agent de uma ferramenta de ataque conhecida, como o ARTEX |
+
+Os dois sinais `-surge` somam todos os clientes, e é assim que aparece um ataque que
+troca de endereço a cada chamada. O relatório também aponta o ritmo de um agente
+de IA: rajadas curtas com pausas regulares. Esse ritmo e o nome de uma ferramenta
+reforçam a suspeita, mas nunca decidem o veredito sozinhos.
+
+O cliente é reconhecido por id de usuário ou de cliente, sessão, endereço IP ou
+user agent, qualquer que seja o nome do campo. O relatório mostra qual campo foi
+usado, e `--map user=<campo>` corrige um palpite errado.
+
+## O veredito
+
+- **Likely attack** (ataque provável) — volume incomum mais uma segunda
+  observação de outro tipo, como acesso negado, ids consecutivos ou um login que
+  funcionou, sem explicação inocente que se encaixe.
+- **Likely legitimate** (provavelmente legítimo) — os dados mostram a explicação
+  inocente: um intervalo fixo, um retry depois de erro do servidor, um escritório
+  entrando com sucesso. Também exige logs sem lacunas.
+- **Inconclusive** (inconclusivo) — todo o resto. O relatório diz por quê e o
+  que falta.
+
+Volume sozinho nunca é chamado de ataque, e silêncio nunca é chamado de prova:
+um ataque lento fica abaixo de todos os limites. Um cliente falhando em uma única
+conta também é inconclusivo, porque um app com senha antiga se comporta igual.
+
+O veredito é calculado, não escrito por IA. O assistente acrescenta hipóteses, e
+uma hipótese sem evidência citada é rejeitada.
+
+## O que a IA vê
+
+Pseudônimos (`ip-01`, `user-07`), nunca o cliente real. Cartões, tokens, e-mails,
+documentos e telefones são mascarados, e o texto livre dos logs fica de fora. Os
+valores reais ficam em um arquivo que só você pode ler:
+
+```
+octopus investigate reveal ip-01
+```
+
+## O relatório
+
+Um arquivo HTML, sem scripts nem recursos externos, em
+`~/.config/octopus/investigations/`, fora de qualquer repositório. Ele abre com o
+veredito e as contas a verificar primeiro; depois vêm as evidências, a linha do
+tempo e as lacunas dos dados.
+
+## Limites ajustáveis
+
+Trinta repetições, ou trinta recursos diferentes, em cinco minutos. Uma rota
+movimentada por natureza pode ter o próprio limite:
+
+```yaml
+investigate:
+  repeat: 30
+  distinct: 30
+  window_minutes: 5
+  app_failed_logins: 30     # todos os clientes juntos
+  app_missing_routes: 30
+  routes:
+    "/api/status": 300
+```
+
+`--baseline <arquivo>` compara com um período normal, como o mesmo horário da
+semana anterior.
+
+## O que ele não enxerga
+
+Um exploit único, ou uma credencial vazada usada em poucas chamadas, parece
+tráfego normal nos logs da aplicação. Esses casos pedem WAF, proteção de endpoint
+e logs de auditoria da nuvem. A análise também é feita depois do fato: ela não
+bloqueia nem alerta.
+
+## Onde ele fica
+
+`attack-diagnosis` faz parte do bundle
+**[tech-lead](/octopus/pt-br/bundles/tech-lead/)**. Um incidente confirmado segue
+no [incident-response](/octopus/pt-br/skills/incident-response/), e uma causa no
+código vai para a role [security](/octopus/pt-br/roles/security/).

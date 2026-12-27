@@ -1,0 +1,117 @@
+---
+title: attack-diagnosis
+description: Find out from exported logs whether a behaviour was an attack. Detection, evidence and verdict are computed without AI, clients appear under pseudonyms, and the result is one HTML report.
+sidebar:
+  order: 33
+---
+
+A spike in logins can be an attack, an office arriving on Monday or an app
+stuck with an old password. `attack-diagnosis` reads the logs, groups the calls
+by client over time and tells you which one the evidence supports.
+
+## How to use it
+
+Export the period from Loki, Axiom or Datadog, then:
+
+```
+/octopus:attack-diagnosis loki.jsonl "login errors jumped around 14:00"
+```
+
+Or without an assistant:
+
+```
+octopus investigate run loki.jsonl --title "Login spike" --from 2026-01-15T14:00:00Z
+```
+
+JSON lines, logfmt and access logs work too, and several files can be combined.
+The skill has a ready export query for each tool. Octopus never connects to them
+and never asks for their credentials.
+
+## What it looks for
+
+| Signal | Behaviour |
+|---|---|
+| `brute-force` | One client repeating the same call |
+| `enumeration` | One client walking through many resources (`/orders/1`, `/orders/2`…) |
+| `credential-stuffing` | One origin trying many accounts |
+| `distributed-brute-force` | One account failing from many addresses |
+| `resource-burst` | One client across many different routes |
+| `success-after-failures` | A login accepted after a run of failures |
+| `login-failure-surge` | Many addresses failing to log in at the same time |
+| `missing-route-surge` | Many addresses asking for routes that do not exist |
+| `known-tool` | The user agent of a known attack tool, such as ARTEX |
+
+The two surges add up all clients, which is how an attack that changes address on
+every call shows. The report also notes the pace of an AI agent: short bursts with
+steady pauses. That pace and a tool's name support an attack, but never decide
+the verdict alone.
+
+The client is recognised by user or customer id, session, IP address or user
+agent, whatever the field is called. The report shows which field was used, and
+`--map user=<field>` corrects a wrong guess.
+
+## The verdict
+
+- **Likely attack** — unusual volume plus a second, different observation, such
+  as access denied, consecutive ids or a login that worked, and no innocent
+  explanation that fits.
+- **Likely legitimate** — the data shows the innocent explanation: a fixed
+  interval, a retry after a server error, an office signing in with success. It
+  also needs logs without gaps.
+- **Inconclusive** — anything else. The report says why and what is missing.
+
+Volume alone is never called an attack, and silence is never called proof: a
+slow attack stays below every limit. One client failing on one account is
+inconclusive too, because an app with an old password looks the same.
+
+The verdict is computed, not written by AI. The assistant adds hypotheses, and
+one that cites no evidence is rejected.
+
+## What the AI sees
+
+Pseudonyms (`ip-01`, `user-07`), never the real client. Cards, tokens, emails,
+documents and phone numbers are masked, and free text from the logs is left out.
+Real values stay in a file that only you can read:
+
+```
+octopus investigate reveal ip-01
+```
+
+## The report
+
+One HTML file, with no scripts and no external assets, in
+`~/.config/octopus/investigations/`, outside any repository. It opens with the
+verdict and the accounts to check first, then the evidence, the timeline and the
+gaps in the data.
+
+## Limits you can tune
+
+Thirty repetitions, or thirty different resources, in five minutes. A route that
+is busy by design can have its own limit:
+
+```yaml
+investigate:
+  repeat: 30
+  distinct: 30
+  window_minutes: 5
+  app_failed_logins: 30     # all clients together
+  app_missing_routes: 30
+  routes:
+    "/api/status": 300
+```
+
+`--baseline <file>` compares with a normal period, such as the same hour of the
+week before.
+
+## What it cannot see
+
+A single exploit, or a leaked credential used for a few calls, looks like normal
+traffic in application logs. Those need a WAF, endpoint protection and cloud
+audit logs. It also works after the fact: it neither blocks nor alerts.
+
+## Where it sits
+
+`attack-diagnosis` is part of the **[tech-lead](/octopus/bundles/tech-lead/)**
+bundle. A confirmed incident continues in
+[incident-response](/octopus/skills/incident-response/), and a cause in the code
+goes to the [security](/octopus/roles/security/) role.

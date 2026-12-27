@@ -1,0 +1,31 @@
+---
+title: attack-diagnosis
+description: "Diagnostica, a partir de logs exportados, se um comportamento foi um ataque, com evidências, veredito calculado e relatório HTML."
+source_hash: "sha256:d778070916c19129654e1a9e51388bd434181a54033b5f33a235b18846386022"
+needs_retranslation: false
+---
+
+`/octopus:attack-diagnosis` responde "isso foi um ataque?" a partir de logs que
+você exportou do Loki, Axiom ou Datadog.
+
+## O que ele faz
+
+Ele roda o `octopus investigate` sobre os arquivos, que encontra o comportamento
+incomum, procura explicações inocentes e calcula o veredito sem IA. Depois, o
+assistente acrescenta hipóteses e próximos passos que citam essas evidências e
+gera o relatório.
+
+Os sinais, o significado de cada veredito e o que a IA enxerga estão na
+[página da skill attack-diagnosis](/octopus/pt-br/skills/attack-diagnosis/).
+
+## Uso & parâmetros
+
+```
+/octopus:attack-diagnosis <arquivo exportado>... [o que pareceu suspeito, e quando]
+```
+
+O relatório é gravado em `~/.config/octopus/investigations/`, nunca no
+repositório. O mesmo trabalho está disponível no shell com
+`octopus investigate run`, `render`, `reveal` e `list`.
+
+[Fonte: `commands/attack-diagnosis.md`](https://github.com/leocosta/octopus/blob/main/commands/attack-diagnosis.md)
