@@ -265,6 +265,9 @@ t_version_validated() {
 }
 check "version (-Version or mirror tag_name) is validated before it becomes a path" t_version_validated
 
+t_page_fallback() { ps_fn "$PS1" Get-LatestVersion | grep -qF 'if ($env:OCTOPUS_API_ENDPOINT) { "" } else { Get-VersionFromReleasesPage }'; }
+check "without the API the releases page tells, but never in place of a mirror" t_page_fallback
+
 t_tag_name_string() { ps_fn "$PS1" Get-LatestVersion | grep -qF 'return [string]('; }
 check "mirror tag_name is coerced to a single string" t_tag_name_string
 
