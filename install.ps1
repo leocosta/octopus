@@ -281,10 +281,41 @@ function Get-LatestVersion {
         # [string]: ConvertFrom-Json is untyped, and an array would slip past -notmatch.
         return [string](Get-Content -LiteralPath $tmp -Raw | ConvertFrom-Json).tag_name
     } catch {
-        Write-Err "Could not fetch the latest version from $api."
+        # A mirror is never replaced by GitHub.
+        $found = if ($env:OCTOPUS_API_ENDPOINT) { "" } else { Get-VersionFromReleasesPage }
+        if ($found) { return $found }
+        Write-Err "Could not find the latest version of Octopus."
+        if ($env:OCTOPUS_API_ENDPOINT) {
+            Write-Host "OCTOPUS_API_ENDPOINT ($api) did not answer with one."
+        } else {
+            Write-Host "Neither the GitHub API (60 requests an hour for each network) nor the releases page answered."
+        }
+        Write-Host "Check the connection and try again, or choose a version from https://github.com/$GitHubRepo/releases"
+        Write-Host "and run the installer with -Version vX.Y.Z."
         Stop-Install 1
     } finally {
         Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# The API allows few requests per network. The releases page has no such limit and
+# redirects to the latest one. HttpWebRequest reads a redirect without following it
+# in the same way on Windows PowerShell 5.1 and on PowerShell 7.
+function Get-VersionFromReleasesPage {
+    $response = $null
+    try {
+        $request = [System.Net.WebRequest]::Create("https://github.com/$GitHubRepo/releases/latest")
+        $request.Method = "HEAD"
+        $request.AllowAutoRedirect = $false
+        $request.UserAgent = "octopus-installer"
+        $request.Timeout = 30000
+        $response = $request.GetResponse()
+        if ([string]$response.Headers["Location"] -match '/releases/tag/([^/?#]+)\z') { return $Matches[1] }
+        return ""
+    } catch {
+        return ""
+    } finally {
+        if ($response) { $response.Close() }
     }
 }
 

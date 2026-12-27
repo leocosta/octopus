@@ -45,11 +45,47 @@ cli_version_from_git() {
 }
 
 resolve_latest_remote_version() {
-  local payload
-  payload="$(curl -fsSL "$API_ENDPOINT" 2>/dev/null || true)"
-  if [[ -n "$payload" ]]; then
-    printf '%s' "$payload" | grep '"tag_name"' | head -n1 | sed -E 's/.*"([^"]+)".*/\1/'
+  local found
+  found="$(curl -fsSL --connect-timeout 10 "$API_ENDPOINT" 2>/dev/null \
+    | sed -nE 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' | head -n1 || true)"
+  # The API allows few requests per network. The releases page has no such limit
+  # and redirects to the latest one. A mirror is never replaced by GitHub.
+  if ! is_release_tag "$found" && [[ -z "${OCTOPUS_API_ENDPOINT:-}" ]]; then
+    found="$(curl -fsSLI --connect-timeout 10 -o /dev/null -w '%{url_effective}' \
+      "https://github.com/$RELEASE_OWNER/$RELEASE_REPO/releases/latest" 2>/dev/null || true)"
+    found="${found##*/releases/tag/}"
   fi
+  is_release_tag "$found" && echo "$found"
+}
+
+is_release_tag() {
+  [[ "$1" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]
+}
+
+# latest_version_or_explain <command> — the version to install, or a message that
+# says why there is none. A source checkout can offer its own.
+latest_version_or_explain() {
+  local found
+  resolve_latest_remote_version && return 0
+  if [[ -e "$RELEASE_ROOT/.git" ]]; then
+    found="$(cli_version_from_git)"
+    if [[ -n "$found" ]]; then
+      echo "  ⚠ could not reach the releases — using this checkout ($found)." >&2
+      echo "$found"
+      return 0
+    fi
+  fi
+  {
+    echo "Error: could not find the latest version of Octopus."
+    if [[ -n "${OCTOPUS_API_ENDPOINT:-}" ]]; then
+      echo "OCTOPUS_API_ENDPOINT ($API_ENDPOINT) did not answer with one."
+    else
+      echo "Neither the GitHub API (60 requests an hour for each network) nor the releases page answered."
+    fi
+    echo "Check the connection and try again, or choose a version from https://github.com/$RELEASE_OWNER/$RELEASE_REPO/releases:"
+    echo "  octopus $1 --version vX.Y.Z"
+  } >&2
+  return 1
 }
 
 find_lockfile() {
@@ -110,13 +146,7 @@ resolve_update_target() {
     lock_version="$(read_lock_version "$lockfile")"
     [[ -n "$lock_version" ]] && { echo "$lock_version"; return 0; }
   fi
-  local remote
-  remote="$(resolve_latest_remote_version || true)"
-  if [[ -n "$remote" ]]; then
-    echo "$remote"
-    return 0
-  fi
-  cli_version_from_git
+  latest_version_or_explain update
 }
 
 ensure_cache_dirs() {
@@ -561,7 +591,7 @@ command_install() {
         ;;
       --latest)
         echo "Resolving latest version..."
-        version="$(resolve_latest_remote_version || cli_version_from_git)"
+        version="$(latest_version_or_explain install)" || exit 1
         shift
         ;;
       *)
@@ -572,7 +602,7 @@ command_install() {
   done
   if [[ -z "$version" ]]; then
     echo "Resolving latest version..."
-    version="$(resolve_latest_remote_version || cli_version_from_git)"
+    version="$(latest_version_or_explain install)" || exit 1
   fi
   echo "Installing Octopus $version..."
   install_release "$version"
@@ -590,7 +620,7 @@ command_update() {
         ;;
       --latest)
         echo "Resolving latest version..."
-        version="$(resolve_latest_remote_version || cli_version_from_git)"
+        version="$(latest_version_or_explain update)" || exit 1
         shift
         ;;
       --pin)
@@ -609,7 +639,7 @@ command_update() {
     else
       echo "Resolving latest version..."
     fi
-    version="$(resolve_update_target)"
+    version="$(resolve_update_target)" || exit 1
   fi
   echo "Updating to Octopus $version..."
   install_release "$version"
