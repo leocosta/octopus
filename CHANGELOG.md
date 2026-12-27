@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.106.2] - 2026-12-27
+
+🐛 **Stop hooks keep working when the session transcript has a damaged line.** A crash can leave an unreadable line in the transcript. `propose-knowledge-update` then failed at every Stop of that session, with `exited with code 5. No stderr output`, and `review-log-capture` silently lost the findings after that line. Both now skip the line and use the rest. `propose-knowledge-update` also no longer fails in a session with many user corrections. (#265)
+
 ## [1.106.1] - 2026-12-27
 
 🐛 **Install and update keep working when the GitHub API refuses.** The API allows 60 requests an hour for each network, so a team behind one address can use them up. `octopus install`, `octopus update`, `install.sh` and `install.ps1` now ask the releases page in that case, which has no such limit. When neither answers, they stop before installing anything, say why and show how to choose a version. Before, `octopus install` failed without a reason, and `octopus update` could keep the current version without a word. A mirror set with `OCTOPUS_API_ENDPOINT` is never replaced by GitHub. (#264)
