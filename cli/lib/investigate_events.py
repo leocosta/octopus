@@ -15,7 +15,7 @@ import ipaddress
 import json
 import re
 import sqlite3
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, unquote_plus, urlsplit
 
 MAX_LINE = 1_000_000
 MAX_VALUE = 2048             # what is kept of a value
@@ -36,14 +36,14 @@ ALIASES = {
     "ip": ["cfconnectingip", "trueclientip", "clientip", "networkclientip", "xforwardedfor",
            "forwardedfor", "xrealip", "realip", "remoteip", "remoteaddr", "remoteaddress",
            "sourceip", "srcip", "ipaddress", "clientaddress", "ip"],
-    "agent": ["useragent", "httpuseragent", "ua"],
+    "agent": ["useragent", "httpuseragent", "clientua", "ua"],
     "route": ["requesturi", "requestpath", "urlpath", "httptarget", "path", "uri", "url",
               "httproute", "route", "endpoint"],
     "method": ["httpmethod", "requestmethod", "method", "verb"],
     "status": ["httpstatuscode", "statuscode", "httpstatus", "responsestatus", "status", "code"],
     "action": ["eventname", "event", "action", "operation", "evtname"],
     "trace": ["requestid", "xrequestid", "traceid", "correlationid"],
-    "time": ["time", "timestamp", "ts", "datetime", "date", "eventtime"],
+    "time": ["time", "timestamp", "ts", "datetime", "date", "eventtime", "t"],
     "text": ["message", "msg", "line", "log", "body"],
     "request": ["request"],
 }
@@ -69,6 +69,14 @@ AUTH = re.compile(
 NOT_A_LOGIN = re.compile(
     r"(?:^|[/_.\-\s:])(forgot\w*|recover\w*|reset\w*|regist\w*|sign[-_ ]?(?:up|out)|log[-_ ]?out|refresh\w*|revoke\w*)"
     r"(?:$|[/_.\-\s:?])", re.I)
+SIGN_UP = re.compile(r"(?:^|[/_.\-\s:])(register|registrations?|sign[-_ ]?up|create[-_ ]?account)(?:$|[/_.\-\s:?])", re.I)
+# Files and panels that automated scans ask every address for, whatever runs there.
+SCANNED = re.compile(
+    r"/(?:\.(?:env|git|aws|ssh|svn|hg|vscode|DS_Store|htpasswd)|wp-(?:admin|login|content|includes|json|config)|xmlrpc\.php|"
+    r"phpmyadmin|phpinfo|cgi-bin|vendor/phpunit|server-status|actuator|HNAP1|boaform)", re.I)
+INJECTED = re.compile(
+    r"\.\.[/\\]|/etc/passwd|<script\b|\bunion\s{1,5}(?:all\s{1,5})?select\b|\$\{jndi:|\b(?:sleep|benchmark)\(\d|"
+    r"['\"]\s{0,5}(?:or|and)\s{1,5}['\"]?\w{1,20}['\"]?\s{0,5}(?:=|like\b)", re.I)
 RESULT_KEYS = {"result", "error", "err", "reason", "outcome", "message", "msg", "event", "action"}
 FAILED_TEXT = re.compile(r"\b(fail\w*|invalid|denied|unauthori[sz]ed|forbidden|reject\w*|refused|wrong|incorrect)\b", re.I)
 OK_TEXT = re.compile(r"\b(success\w*|succeeded|ok|granted|logged in|signed in)\b", re.I)
@@ -205,6 +213,16 @@ def split_route(url):
             segments.append(seg)
     ids += [v for k, v in parse_qsl(parts.query)[:20] if ID_PARAM.search(k)]
     return redact("/".join(segments) or "/", 500), "/".join(ids)[:MAX_VALUE] or None
+
+
+def probe_of(url):
+    """Whether an address is one that scans ask for, or carries an injection."""
+    text = url[:MAX_VALUE]
+    for _ in range(2):                            # often encoded twice
+        if INJECTED.search(text):
+            break
+        text = unquote_plus(text)
+    return "injection" if INJECTED.search(text) else "scan" if SCANNED.search(text) else None
 
 
 def pairs_in(text, is_cut=False):
@@ -503,6 +521,8 @@ class Normaliser:
 
         return {"ts": ts, "route": route, "method": method if method.isalpha() else "", "resource": resource,
                 "status": status, "outcome": outcome_of(status, words, is_auth, supplied), "is_auth": is_auth,
+                "probe": probe_of(str(url)) if url else None,
+                "signup": int(method not in ("GET", "HEAD", "OPTIONS") and bool(SIGN_UP.search(route or ""))),
                 "trace": str(found["trace"][1] or "")[:200] or None,
                 "identities": self._identities(found, fields, text)}
 
@@ -547,7 +567,7 @@ class Normaliser:
 
 SCHEMA = """
 CREATE TABLE events(id INTEGER PRIMARY KEY, period INT, ts REAL, file INT, line INT, source TEXT,
-  route TEXT, method TEXT, resource TEXT, status INT, outcome TEXT, is_auth INT, trace TEXT, joined INT DEFAULT 0, copies TEXT DEFAULT '',
+  route TEXT, method TEXT, resource TEXT, status INT, outcome TEXT, is_auth INT, probe TEXT, signup INT, trace TEXT, joined INT DEFAULT 0, copies TEXT DEFAULT '',
   user TEXT, session TEXT, ip TEXT, agent TEXT);
 CREATE INDEX by_trace ON events(trace) WHERE trace IS NOT NULL;
 CREATE TABLE seen(uid TEXT PRIMARY KEY) WITHOUT ROWID;
@@ -598,9 +618,9 @@ def load(db, paths, normaliser, start=None, end=None, period=0):
             ids = event["identities"]
             db.execute(
                 "INSERT INTO events(period,ts,file,line,source,route,method,resource,status,outcome,is_auth,"
-                "trace,user,session,ip,agent) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "probe,signup,trace,user,session,ip,agent) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (period, ts, number + 1, line, source, event["route"], event["method"], event["resource"],
-                 event["status"], event["outcome"], event["is_auth"], event["trace"],
+                 event["status"], event["outcome"], event["is_auth"], event["probe"], event["signup"], event["trace"],
                  ids.get("user"), ids.get("session"), ids.get("ip"), ids.get("agent")))
             info["events"] += 1
         info["partial"] = bool(notes.get("partial"))
@@ -635,9 +655,9 @@ def _merge(db, event, source, period):
         return False
     db.execute(
         "UPDATE events SET joined=MAX(joined,?), copies=copies||?, route=COALESCE(route,?), resource=COALESCE(resource,?), method=COALESCE(NULLIF(method,''),?),"
-        " status=COALESCE(status,?), outcome=?, is_auth=MAX(is_auth,?), user=COALESCE(user,?),"
+        " status=COALESCE(status,?), outcome=?, is_auth=MAX(is_auth,?), probe=COALESCE(probe,?), signup=MAX(signup,?), user=COALESCE(user,?),"
         " session=COALESCE(session,?), ip=COALESCE(ip,?), agent=COALESCE(agent,?) WHERE id=?",
         (not is_detail, f"{source} " if is_copy else "", event["route"], event["resource"], event["method"], event["status"],
-         row["outcome"] if known else event["outcome"], event["is_auth"],
+         row["outcome"] if known else event["outcome"], event["is_auth"], event["probe"], event["signup"],
          ids.get("user"), ids.get("session"), ids.get("ip"), ids.get("agent"), row["id"]))
     return True

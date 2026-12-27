@@ -144,11 +144,22 @@ A client is evaluated on each identity it has, in a sliding window.
 | `login-failure-surge` | All clients together: failed logins from 10 or more addresses | 30 in 5 min |
 | `missing-route-surge` | All clients together: distinct routes that do not exist, from 10 or more addresses | 30 in 5 min |
 | `known-tool` | User agent published for an attack tool | 1 call |
+| `slow-credential-stuffing` | Over a day, one address refused on accounts that never get in from it | 10 accounts in 24 h |
+| `slow-distributed-brute-force` | Over a day, one account refused from many addresses. One user agent on all of them weakens it | 10 addresses in 24 h |
+| `slow-enumeration` | Over a day, one client refused on different resources of a route. An attack only when the ids are consecutive | 30 resources in 24 h |
+| `registration-surge` | All clients together: sign-ups accepted, from 10 or more addresses. An attack only when above the baseline and from addresses that do nothing else | 30 in 5 min |
+| `limit-evasion` | Calls limited on one address and taken over within 15 min by addresses with at most 3 calls, all sharing a user agent that few others have | 2 addresses |
+| `account-change` | With a baseline: a known account, routes new for it, from an address new for it | 3 routes |
 
 The two surges leave out clients already reported on their own. They need a second
 observation like any other volume: accounts that never try again from the same
 address, or routes that never worked asked by addresses that load nothing else.
 An outage, a broken release and dead links weaken them.
+
+`account-change` needs 20 calls of the account in the baseline. Routes that
+more than three known accounts start to use from their usual addresses, more than
+three of them too, are a release and do not count. It is never an attack
+alone: the verdict stays inconclusive and points to the account's owner.
 
 A known tool counts as an observation, never as volume. Bursts of varying size
 with steady pauses, the pace of an AI agent, are shown as a hint and do not
@@ -273,8 +284,8 @@ Additive. The existing `status-page` modes keep their output.
 
 ## Risks
 
-- **Low-and-slow attacks** stay under any window. The baseline comparison helps;
-  otherwise the verdict must be inconclusive.
+- **Low-and-slow attacks** below the daily limits, or whose calls all succeed, stay
+  hidden. The baseline comparison helps; otherwise the verdict must be inconclusive.
 - **Redaction misses** an unusual format. Dropping free text by default limits
   the exposure.
 - **Wrong identity guess** skews every signal, hence the visible mapping.
@@ -287,6 +298,15 @@ Additive. The existing `status-page` modes keep their output.
 ## Changelog
 
 - **2026-12-26** — Initial draft, approved
+- **2026-12-27** — Added the three slow signals, the story of each reported client
+  and the list of checks. The slow window counts refusals only, since over a day
+  almost any client is busy. A story follows an entered account only to addresses
+  it had never used, so that its owner's calls are left out.
+- **2026-12-27** — Added `registration-surge`, `limit-evasion`, the list of
+  sign-ups and the grouping of scans that found nothing. Every rule compares with
+  the traffic of the same logs, never with one product: route names, limits and
+  fields that are particular to an application belong in `--map` and `.octopus.yml`.
+- **2026-12-26** — Added `account-change`, for leaked credentials
 - **2026-12-26** — Skill renamed from `log-investigation` to `attack-diagnosis`;
   added the two surges, known tools and the pace of an agent
 - **2026-12-26** — Implemented. The rule for independent observations was made

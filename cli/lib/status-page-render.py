@@ -224,6 +224,20 @@ def evidence_block(e):
             f"{bullets(facts)}<details><summary>Example events</summary>{events}</details>")
 
 
+def story_block(s):
+    facts = [f"{t['client']}: {t['how']}" for t in s["ties"][:20]]
+    if s["entered"]:
+        facts.insert(0, f"First login accepted after failures: {s['entered']}")
+    if not any(k in s["totals"] for k in ("changed", "signed in", "signed up", "read")):
+        facts.insert(0, "No call is known to have worked.")
+    rows = [(e["from"], e["to"], e["result"], f"{e['method'] or ''} {e['route'] or ''}".strip()
+             or f"{e['resources']} different routes", e["count"], e["resources"] or "") for e in s["steps"]]
+    more = f'<p class="muted">{s["omitted"]} other kinds of call are not listed.</p>' if s["omitted"] else ""
+    totals = ", ".join(f"{n} {k}" for k, n in s["totals"].items())
+    return (f"<h3>{html.escape(s['client'])}</h3><p>{html.escape(totals)}</p>{bullets(facts) if facts else ''}"
+            + table(["First (UTC)", "Last (UTC)", "Result", "Call", "Times", "Different ids"], rows) + more)
+
+
 def render_investigation(findings, hypotheses):
     f = findings
     body = [section("Verdict", f'<p class="verdict">{html.escape(f["verdict"].capitalize())} '
@@ -233,10 +247,20 @@ def render_investigation(findings, hypotheses):
         body.append(section("Check first", bullets(
             [f"{', '.join(c['accounts'][:20])}: login accepted after a run of failures ({c['evidence']})"
              + (f", and {len(c['accounts']) - 20} more" if len(c["accounts"]) > 20 else "") for c in f["check_first"]]), True))
+    if f.get("registrations"):
+        body.append(section("Accounts that may be the attacker's", bullets(
+            [f"{r['time']}: sign-up accepted from {r['client']} ({r['route']})" for r in f["registrations"]]), True))
     if f["clients"]:
-        body.append(section("Clients", table(["Client", "Verdict", "Confidence", "Why", "Evidence"], [
-            (c["client"], c["verdict"], c["confidence"], " ".join(filter(None, [c["reason"], c["capped"]])),
-             ", ".join(c["evidence"])) for c in f["clients"]])))
+        def rows(background):
+            return table(["Client", "Verdict", "Confidence", "Why", "Evidence"], [
+                (c["client"], c["verdict"], c["confidence"], " ".join(filter(None, [c["reason"], c["capped"]])),
+                 ", ".join(c["evidence"])) for c in f["clients"] if c.get("background", False) == background])
+        scans = f.get("scans", 0)
+        body.append(section("Clients", (rows(False) if len(f["clients"]) > scans else "") + (
+            f"<details><summary>{scans} scans that found nothing</summary>{rows(True)}</details>" if scans else "")))
+    if f.get("stories"):
+        body.append(section("What the reported clients did", '<p class="muted">"Changed" is a call that worked and may write '
+                            "data. A read that worked may still be of a public page.</p>" + "".join(map(story_block, f["stories"]))))
     omitted = f'<p class="muted">{f["omitted"]} weaker signals are not listed.</p>' if f["omitted"] else ""
     body.append(section("Evidence", "".join(evidence_block(e) for e in f["evidence"]) + omitted
                         or '<p class="empty">No signal found in the period.</p>'))
@@ -263,6 +287,9 @@ def render_investigation(findings, hypotheses):
         for c in cov["files"]])
     notes = bullets(cov["notes"]) if cov["notes"] else '<p class="muted">No gap found in the data.</p>'
     compared = "Compared with a normal period." if cov["baseline"] else "Not compared with a normal period."
+    if f.get("checks"):
+        body.append(section("What was checked", table(["Attack", "Result", "Why"], [
+            (c["label"], c["state"], c["why"]) for c in f["checks"]])))
     body.append(section("Coverage and gaps", f'{notes}{files}<p class="muted">{compared}</p>'))
     items = [["Evidence", f"{e['signal']} {e['client']} {e['measured']}"] for e in f["evidence"]]
     sub = f"{f['period']['from']} to {f['period']['to']} · {f['period']['events']} events · created {f['created']}"

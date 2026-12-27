@@ -71,7 +71,7 @@ LOOKALIKES = {
 }
 # Below every limit: must stay open, never be called legitimate.
 LOOKALIKES["quiet"] = []
-ATTACKS_SLOW = {"slow": [login(i * 90, BAD, f"slow{i}@example.com") for i in range(13)]}
+ATTACKS_SLOW = {"slow": [login(i * 90, BAD, f"slow{i}@example.com") for i in range(8)]}
 
 
 def write(name, rows):
@@ -281,6 +281,49 @@ with open(os.path.join(OUT, "trick-cut-line.log"), "w") as fh:
 write("trick-overlap.ndjson", noise + [dict(r, status_code=200, userId="xfailed", user_agent="failed failed", message=(
     "login xfailed failed failed " + ("rejected" if r["status_code"] == 401 else "ok"))) for r in ATTACKS["brute-force-in"]])
 
+# --- one account behaving unlike itself ----------------------------------------
+EXTRA = ("/api/orders", "/api/help", "/about", "/api/news")
+
+
+def usual(agent=BROWSER):
+    """Accounts that always come from one address and use the same routes."""
+    return [call(p * 7 + i * 40, f"198.51.100.{p + 1}", "GET", ("/home", "/api/cart", "/api/profile", *EXTRA)[i % (3 + len(EXTRA))], 200,
+                 f"member{p}@example.com", agent=agent) for p in range(12) for i in range(30)]
+
+
+SECRET = ["/api/export", "/api/keys", "/api/customers", "/admin/billing"]
+write("account-normal.ndjson", usual())
+write("account-leaked.ndjson", usual() + [call(400 + i * 50, BAD, "GET", path, 200, "member3@example.com", agent="curl/8.5") for i, path in enumerate(SECRET)])
+write("account-travelling.ndjson", usual() + [call(400 + i * 50, BAD, "GET", path, 200, "member3@example.com") for i, path in enumerate(["/home", "/api/cart", "/api/export"] * 3)])
+write("account-new-task.ndjson", usual() + [call(400 + i * 50, "198.51.100.4", "GET", path, 200, "member3@example.com") for i, path in enumerate(SECRET)])
+write("account-newcomer.ndjson", usual() + [call(400 + i * 50, BAD, "GET", path, 200, "newcomer@example.com") for i, path in enumerate(SECRET)])
+new_feature = [path.replace("api", "v5") for path in SECRET]
+write("account-release.ndjson", usual() + [call(400 + i * 50 + p, BAD if p == 3 else f"198.51.100.{p + 1}", "GET", path, 200, f"member{p}@example.com")
+                                           for p in range(10) for i, path in enumerate(new_feature)])
+# Several leaked accounts, or accounts made for the purpose, are not a release.
+write("account-many-leaked.ndjson", usual() + [call(400 + i * 50 + p, f"203.0.113.{p + 20}", "GET", path, 200, f"member{p}@example.com")
+                                               for p in range(6) for i, path in enumerate(SECRET)])
+write("account-sign-ups.ndjson", usual() + [call(400 + i * 50 + p, BAD, "GET", path, 200, "member3@example.com" if p == 0 else f"made-up{p}@example.com")
+                                            for p in range(6) for i, path in enumerate(SECRET)])
+write("account-padded.ndjson", usual() + [call(400 + i * 20, BAD, "GET", path, 200, "member3@example.com")
+                                          for i, path in enumerate([*SECRET, "/home", "/api/cart", "/api/profile", *EXTRA])])
+write("account-polling.ndjson", usual() + [call(i * 5, "198.51.100.4", "GET", "/api/status", 200, "member3@example.com") for i in range(240)]
+      + [call(402 + i * 50, BAD, "GET", path, 200, "member3@example.com") for i, path in enumerate(SECRET)])
+write("account-many-routes.ndjson", usual() + [call(60 + i * .02, f"203.0.113.{i % 200}", "GET", f"/w{chr(97 + i % 26)}{chr(97 + i // 26 % 26)}{chr(97 + i // 676 % 26)}", 200, f"member{i % 12}@example.com") for i in range(17000)])
+
+# Accounts that vouch for a route: barely known ones, or known ones sharing an address.
+leak = [call(400 + i * 50, BAD, "GET", path, 200, "member3@example.com") for i, path in enumerate(SECRET)]
+for name, seen, address in (("barely-known", 1, "203.0.113.{}"), ("one-origin", 30, "203.0.113.50")):
+    helpers = [(address.format(p + 60), f"helper{p}@example.com") for p in range(6)]
+    write(f"vouch-{name}-normal.ndjson", usual() + [call(i * 40, ip, "GET", "/home", 200, user) for ip, user in helpers for i in range(seen)])
+    write(f"vouch-{name}.ndjson", usual() + leak + [call(300 + i * 50, ip, "GET", path, 200, user) for ip, user in helpers for i, path in enumerate(SECRET)])
+
+# A hosting proxy (Railway) and compact Serilog, as their exports name things.
+write("railway.jsonl", [{"timestamp": r["timestamp"], "message": "", "requestId": f"r{i}", "method": r["method"], "path": r["path"],
+                         "httpStatus": r["status_code"], "srcIp": r["client_ip"], "clientUa": "norma/0.4" if r["client_ip"] == BAD else BROWSER,
+                         "upstreamAddress": "http://10.1.2.3:8080"} for i, r in enumerate(noise + ATTACKS["spraying"])])
+write("serilog.jsonl", [{"@t": r["timestamp"], "@mt": "HTTP {RequestMethod} {RequestPath} responded {StatusCode}", "RequestMethod": r["method"],
+                         "RequestPath": r["path"], "StatusCode": r["status_code"], "CorrelationId": f"c{i}"} for i, r in enumerate(noise)])
 # What follows a run of failed logins and is not a login that worked.
 def after_failures(*calls):
     return noise + [login(60 + i * 5, BAD, "owner@example.com") for i in range(12)] + [call(150 + i, BAD, *c) for i, c in enumerate(calls)]
@@ -295,3 +338,89 @@ for name, calls in {
     write(f"not-a-login-{name}.ndjson", after_failures(*calls))
 write("sign-up-errors.ndjson", noise + [call(60 + i * 5, BAD, "POST", "/auth/register", 400) for i in range(12)]
       + [call(150, BAD, "POST", "/auth/token", 200)])
+
+# --- origins that belong together, and what tells a scan from an attack --------
+TOOL = "acme-client/2.1"
+FRESH = [f"192.0.2.{i}" for i in range(10, 16)]
+
+
+def moves_on(path, ok=201, agent=TOOL):
+    """One address is limited; fresh ones finish the same call."""
+    return ([call(100 + i, BAD, "POST", path, 429, agent=agent) for i in range(4)]
+            + [call(130 + i * 60, a, "POST", path, ok, agent=agent) for i, a in enumerate(FRESH[:3])])
+
+
+scan = [call(200 + i * .5, BAD, "GET", f"/panel/{chr(97 + i % 26)}{chr(97 + i // 26)}x", 404 if i % 3 else 403, agent=TOOL) for i in range(80)]
+write("evade-shop.ndjson", noise + scan + moves_on("/store/sign-up"))
+write("evade-saas.ndjson", noise + scan + moves_on("/v1/coupons/redeem", 200))
+write("evade-webhook-pool.ndjson", noise + moves_on("/hooks/payment", 200))          # a sender with several addresses
+write("evade-browser.ndjson", noise + [call(100 + i, BAD, "POST", "/search", 429) for i in range(4)]
+      + [call(120 + i * 9, a, "POST", "/search", 200) for i, a in enumerate(FRESH)])  # everybody uses this browser
+
+junk = ["/.env", "/.git/config", "/wp-login.php", "/phpinfo.php", "/cgi-bin/x", "/server-status"]
+sweeps = [call(300 + n * 40 + i * .2, f"203.0.113.{40 + n}", "GET", junk[i] if i < 6 else f"/old/{chr(97 + i % 26)}{chr(97 + i // 26)}{n}", 404,
+               agent=f"sweep/{n}") for n in range(9) for i in range(45)]
+write("sweeps-only.ndjson", noise + sweeps)
+write("sweeps-and-attack.ndjson", noise + sweeps + ATTACKS["enumeration"])
+
+many_agents = [f"Mozilla/5.0 (Device {i}) Browser/{i}.0" for i in range(25)]
+write("agents-rotating.ndjson", noise + [{**r, "user_agent": many_agents[i % 25]} for i, r in enumerate(scan)])
+write("agents-office.ndjson", noise + [call(60 + i * .5, BAD, "GET", f"/reports/{chr(97 + i % 26)}{chr(97 + i // 26)}", 200, agent=many_agents[i % 25]) for i in range(60)])
+write("inject.ndjson", noise + scan + [call(210 + i, BAD, "GET", p, 404) for i, p in enumerate(
+    ["/item?q=%27%20OR%20%271%27=%271", "/files/..%2f..%2fetc%2fpasswd", "/find?q=1%20UNION%20SELECT%20name", "/x?y=%24%7Bjndi:ldap://z%7D"])])
+write("inject-names.ndjson", noise + scan + [call(210 + i, BAD, "GET", p, 200) for i, p in enumerate(
+    ["/find?q=O%27Reilly%20or%20Smith", "/find?q=union%20members", "/find?q=select%20a%20plan", "/find?q=a..b"])])
+
+
+def joins(alone):
+    rows = [call(60 + i, f"192.0.2.{100 + i}", "POST", "/users/signup", 201, agent=many_agents[i % 25]) for i in range(150)]
+    return rows if alone else rows + [call(50 + i, f"192.0.2.{100 + i}", "GET", "/welcome", 200) for i in range(150)]
+
+
+write("joins-alone.ndjson", noise + joins(True))
+write("joins-campaign.ndjson", noise + joins(False))
+write("joins-usual.ndjson", noise + [r for i, r in enumerate(joins(False)) if i % 15 == 0]
+      + [call(70 + i, f"192.0.2.{200 + i}", "POST", "/users/signup", 201) for i in range(5)])
+
+# --- a whole day, a few calls an hour -------------------------------------------
+HOUR = 3600
+day = [call(p * 60 + h * HOUR + random.uniform(0, 900), f"198.51.100.{p + 1}", "GET", "/home", 200, f"shopper{p}@example.com")
+       for p in range(12) for h in range(24)]
+AGENTS = [f"Browser/{i}" for i in range(20)]
+DAYS = {
+    "guessing": [login(i * HOUR, BAD, f"owner{i}@example.com") for i in range(20)],
+    "one-account": [login(i * HOUR, f"192.0.2.{i + 1}", "owner@example.com", user_agent=AGENTS[i]) for i in range(16)],
+    "counting": [call(i * 1800, BAD, "GET", f"/api/invoices/{700 + i}", 403, "member@example.com") for i in range(40)],
+}
+QUIET_DAYS = {
+    # Everybody at the office mistypes once and then gets in.
+    "office": [login(i * 1200 + n * 30, BAD, f"staff{i}@example.com", ok=n == 1) for i in range(40) for n in range(2)],
+    # A phone with an old password, on the move.
+    "phone": [login(i * HOUR, f"192.0.2.{i + 1}", "phone@example.com") for i in range(16)],
+    "dead-links": [call(i * 1200, BAD, "GET", f"/items/{random.randrange(10**6)}", 404) for i in range(50)],
+    "outage": [login(i * 600, f"192.0.2.{i % 40 + 1}", f"buyer{i}@example.com") for i in range(120)]
+              + [login(i * HOUR, BAD, f"desk{i}@example.com") for i in range(20)],
+}
+for group, cases in (("day-attack", DAYS), ("day-legit", QUIET_DAYS)):
+    for name, rows in cases.items():
+        write(f"{group}-{name}.ndjson", day + rows)
+
+# --- what a client did after it got in --------------------------------------------
+OTHER = "192.0.2.77"
+break_in = [login(60 + i * 2, BAD, "owner@example.com", ok=i == 40) for i in range(41)]
+write("story-entry.ndjson", noise + [call(5, "198.51.100.200", "GET", "/reports/1", 200, "owner@example.com")] + break_in + [
+    call(200, BAD, "GET", "/api/orders/71", 200, "owner@example.com"), call(210, BAD, "GET", "/api/orders/72", 200, "owner@example.com"),
+    call(220, BAD, "OPTIONS", "/api/preflighted", 204, "owner@example.com"),
+    call(225, BAD, "POST", "/auth/forgot-password", 202, "owner@example.com"),
+    call(230, BAD, "GET", "/admin/users", 403, "owner@example.com"),
+    call(240, BAD, "PUT", "/api/payout-account", 200, "owner@example.com"),
+    call(300, OTHER, "DELETE", "/api/backups/9", 204, "owner@example.com"),                 # went on from elsewhere
+    call(310, "198.51.100.200", "GET", "/reports/2", 200, "owner@example.com")])            # the owner, as always
+write("story-nothing.ndjson", noise + ATTACKS["spraying"])
+write("story-many.ndjson", noise + break_in + [call(200 + i, BAD, "GET", f"/part-{chr(97 + i % 26)}{chr(97 + i // 26)}/list", 200) for i in range(90)]
+      + [call(400, BAD, "POST", "/api/transfers", 201)])
+
+# --- logs that cannot answer every question ----------------------------------------
+write("fields-no-address.ndjson", [{k: v for k, v in r.items() if k != "client_ip"} for r in noise + ATTACKS["stuffing"]])
+write("fields-no-status.ndjson", [{k: v for k, v in r.items() if k != "status_code"} for r in noise + ATTACKS["stuffing"]])
+write("fields-no-account.ndjson", [{k: v for k, v in r.items() if k != "userId"} for r in noise + ATTACKS["stuffing"]])

@@ -64,6 +64,48 @@ check "a partial Axiom result is reported"      t_gap axiom-legacy.json "marked 
 check "a cut Datadog export is reported"        t_gap datadog-cut.ndjson "more results follow"
 check "the Datadog host is not taken for a client" lacks "10.0.0.7" cat "$LAST/identities.json"
 
+run "$LOGS/railway.jsonl"
+check "a Railway export names the address and the user agent" test "$(field 'sorted(i["field"] for i in f["identification"])')" = "['clientUa', 'srcIp']"
+check "an unknown account is not called a single one" contains "do not say which account" "$(field 'str(f["evidence"])')"
+run "$LOGS/serilog.jsonl"
+check "compact Serilog events are read"         test "$(field 'f["period"]["events"]')" -gt 100
+check "events without a client are a gap"       contains "name no client" "$OUTPUT"
+
+# --- origins that belong together ------------------------------------------------
+for name in evade-shop evade-saas; do
+  run "$LOGS/$name.ndjson"
+  check "$name: a limited client that moves to fresh addresses is linked" contains "|limit-evasion|ip-01|3 addresses" "$OUTPUT"
+  check "$name: with a scan it is an attack, with high confidence" contains "verdict|likely attack|high" "$OUTPUT"
+done
+run "$LOGS/evade-shop.ndjson"
+check "sign-ups made by an attacker are listed"     test "$(grep -c '^registration|' <<<"$OUTPUT")" = 3
+check "and open the report"                         contains "sign-up accepted" "$(cat "$LAST/report.html")"
+run "$LOGS/evade-webhook-pool.ndjson"
+check "a sender with several addresses is not an attack" test "$(verdict)" = inconclusive
+run "$LOGS/evade-browser.ndjson"
+check "a browser that everybody uses links nobody"  lacks "limit-evasion" echo "$OUTPUT"
+
+run "$LOGS/sweeps-and-attack.ndjson"
+check "scans that found nothing come after the attack" test "$(field 'f["clients"][0]["background"], [e["signal"] for e in f["evidence"]][0]')" = "(False, 'enumeration')"
+check "and are counted together"                    contains "scans|9|" "$OUTPUT"
+check "a few of them are enough as evidence"        test "$(field 'len([e for e in f["evidence"] if e["signal"]=="resource-burst"])')" = 5
+run "$LOGS/sweeps-only.ndjson"
+check "alone, they are called what they are"        contains "found nothing" "$(field 'f["reason"]')"
+
+observed() { run "$LOGS/$1.ndjson"; field 'str([o for e in f["evidence"] for o in e["observations"]])'; }
+check "changing user agent is an observation"       has "25 different user agents" observed agents-rotating
+check "an office with many browsers is not"         lacks "user agents" observed agents-office
+check "injection attempts are an observation"       has "4 calls carry an injection" observed inject
+check "ordinary words are not"                      lacks "injection" observed inject-names
+
+run "$LOGS/joins-campaign.ndjson"
+check "many sign-ups alone could be a campaign"     test "$(verdict)" = inconclusive
+check "and are reported"                            contains "|registration-surge|all clients|" "$OUTPUT"
+run "$LOGS/joins-campaign.ndjson" --baseline "$LOGS/joins-usual.ndjson"
+check "a campaign above the usual stays open"       test "$(verdict)" = inconclusive
+run "$LOGS/joins-alone.ndjson" --baseline "$LOGS/joins-usual.ndjson"
+check "above the usual, from addresses that only sign up, it is an attack" test "$(verdict)" = "likely attack"
+
 # --- who made the call -------------------------------------------------------
 run "$LOGS/proxy.ndjson"
 check "a proxy address caps the confidence"     test "$(field 'f["confidence"]')" = low
@@ -141,6 +183,89 @@ check "a known tool is reported"                contains "|known-tool|" "$OUTPUT
 check "but one call from it is not an attack"   test "$(verdict)" = "inconclusive"
 run "$LOGS/tool-scan.ndjson"
 check "a scan that names its tool says so"      contains "ARTEX" "$(field 'f["reason"]')"
+
+# --- one account behaving unlike itself ------------------------------------------
+changed() { run "$LOGS/account-$1.ndjson" --baseline "$LOGS/account-normal.ndjson"; contains "|account-change|" "$OUTPUT"; }
+check "a known account with new address and routes is reported"  changed leaked
+check "but that alone is not called an attack"                   test "$(verdict)" = "inconclusive"
+check "a new user agent is mentioned"           contains "user agent" "$(field 'f["evidence"][0]["observations"]')"
+check "only the unusual calls are quoted"       test "$(field '{e["status"] and e["route"] in ("/home","/api/cart","/api/profile") for e in f["evidence"][0]["events"]}')" = "{False}"
+not_changed() { ! changed "$1"; }
+check "an account on a trip is not reported"            not_changed travelling
+check "a new task from the usual address is not"        not_changed new-task
+check "an account without a history is not"             not_changed newcomer
+check "routes many accounts start using are a release"  not_changed release
+check "several leaked accounts are not taken for a release"  changed many-leaked
+check "nor are accounts made for the purpose"                changed sign-ups
+check "usual routes do not cancel the new ones"              changed padded
+check "regular polling does not excuse the account"          changed polling
+check "and the verdict stays open"              test "$(verdict)" = "inconclusive"
+check "with the account as the reason"          contains "owner" "$(field 'f["reason"]')"
+for name in barely-known one-origin; do
+  run "$LOGS/vouch-$name.ndjson" --baseline "$LOGS/vouch-$name-normal.ndjson"
+  check "$name accounts do not make a release" contains "|account-change|" "$OUTPUT"
+done
+t_many_routes() { local start=$SECONDS; changed many-routes && (( SECONDS - start < 12 )); }
+check "many routes do not stall the comparison"  t_many_routes
+run "$LOGS/account-leaked.ndjson"
+check "without a normal period nothing is compared"     lacks "account-change" echo "$OUTPUT"
+
+# --- slow attacks ------------------------------------------------------------------
+for pair in guessing:slow-credential-stuffing one-account:slow-distributed-brute-force counting:slow-enumeration; do
+  run "$LOGS/day-attack-${pair%%:*}.ndjson"
+  check "${pair%%:*}: a few calls an hour raise ${pair#*:}" contains "|${pair#*:}|" "$OUTPUT"
+  check "${pair%%:*}: and are a likely attack (got: $(verdict))" test "$(verdict)" = "likely attack"
+done
+for name in office phone dead-links outage; do
+  run "$LOGS/day-legit-$name.ndjson"
+  check "$name: a whole day of it is not an attack (got: $(verdict))" test "$(verdict)" = "inconclusive"
+done
+run "$LOGS/attack-stuffing.ndjson"
+check "a fast attack is not reported again as a slow one" lacks "|slow-" echo "$OUTPUT"
+printf 'investigate:\n  slow_accounts: 50\n' > "$REPO/.octopus.yml"
+run "$LOGS/day-attack-guessing.ndjson"
+check "the slow limit can be changed"           lacks "|slow-" echo "$OUTPUT"
+rm "$REPO/.octopus.yml"
+
+# --- what the client did -----------------------------------------------------------
+steps() { field '[(s["result"], s["method"], s["route"]) for s in f["stories"][0]["steps"]]'; }
+run "$LOGS/story-entry.ndjson"
+check "the story tells what was changed"        contains "('changed', 'PUT', '/api/payout-account')" "$(steps)"
+check "what was read, and how many"             test "$(field '[s["resources"] for s in f["stories"][0]["steps"] if s["result"]=="read"]')" = "[2]"
+check "what was refused"                        contains "('refused', 'GET', '/admin/users')" "$(steps)"
+check "when it got in"                          contains "2026-01-15T14:02:20Z" "$(field 'f["stories"][0]["entered"]')"
+check "and follows the account to a new address" contains "('changed', 'DELETE'" "$(steps)"
+check "but not to the one its owner always used" lacks_text "/reports/" "$(steps)"
+check "a preflight is not a step"               lacks_text "preflighted" "$(steps)"
+check "the report shows it"                     contains "What the reported clients did" "$(cat "$LAST/report.html")"
+check "and so does the terminal"                has_re '^story\|ip-01\|3 changed, 1 signed in' echo "$OUTPUT"
+check "no real identifier in the story"         test -z "$(grep -lE '203\.0\.113|192\.0\.2|owner@' "$LAST/findings.json" "$LAST/report.html")"
+run "$LOGS/story-nothing.ndjson"
+check "when nothing worked, it says so"         contains "No call is known to have worked" "$(cat "$LAST/report.html")"
+run "$LOGS/story-many.ndjson"
+check "a long story is cut"                     test "$(field 'len(f["stories"][0]["steps"]) <= 40 and f["stories"][0]["omitted"] > 0')" = True
+check "but never loses a change"                contains "/api/transfers" "$(steps)"
+run "$LOGS/legit-polling.ndjson"
+check "an ordinary client has no story"         test "$(field 'f["stories"]')" = "[]"
+
+# --- what could not be checked ------------------------------------------------------
+state() { field "[c['state'] for c in f['checks'] if c['id']=='$1'][0]"; }
+run "$LOGS/attack-stuffing.ndjson"
+check "a check that raised a signal says so"    test "$(state many-accounts)" = "signal found"
+check "a check with all it needs came back empty" test "$(state scan)" = "no signal"
+check "no normal period, no comparison"         test "$(state account-change)" = "not checked"
+check "less than a day is a partial check of slow attacks" test "$(state slow)" = "partly checked"
+run "$LOGS/fields-no-address.ndjson"
+check "without addresses, those checks are not made" test "$(state repeated-login)$(state address-change)" = "not checkednot checked"
+check "and the reason names what is missing"    contains "address" "$(field "[c['why'] for c in f['checks'] if c['id']=='address-change'][0]")"
+run "$LOGS/fields-no-status.ndjson"
+check "without answers, a login cannot be judged" test "$(state entry)" = "not checked"
+run "$LOGS/fields-no-account.ndjson"
+check "without accounts, one origin on many is not checked" test "$(state many-accounts)" = "not checked"
+check "the terminal lists what was not checked" has_re '^not-checked\|' echo "$OUTPUT"
+check "and the report too"                      contains "What was checked" "$(cat "$LAST/report.html")"
+run "$LOGS/proxy.ndjson"
+check "the address of a proxy does not count as a client" test "$(state address-change)" = "not checked"
 
 # --- period, baseline, limits --------------------------------------------------
 run "$LOGS/attack-stuffing.ndjson" --to 2026-01-15T14:00:50Z
