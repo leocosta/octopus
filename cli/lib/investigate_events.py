@@ -47,6 +47,15 @@ ALIASES = {
     "text": ["message", "msg", "line", "log", "body"],
     "request": ["request"],
 }
+# What a proxy or a log platform says about the client's address. Only names that
+# cannot be the country of a profile or of a delivery.
+PLACES = {
+    "country": ["cfipcountry", "xvercelipcountry", "cloudfrontviewercountry", "ipcountry", "clientcountry",
+                "geoipcountryisocode", "geoipcountrycode2", "geoipcountrycode", "clientgeocountryisocode",
+                "sourcegeocountryisocode", "geocountryisocode"],
+    "number": ["clientasn", "geoipasnumber", "clientasnumber", "sourceasnumber", "geoipasn", "asnumber"],
+    "name": ["geoipasname", "clientasorganizationname", "sourceasorganizationname", "asorganizationname", "asorganization"],
+}
 # The other end of the connection, or the platform, not the client.
 NOT_THE_CLIENT = re.compile(
     r"(^|\.)(server|host|hostname|upstream|destination|dest|dst|local|node|pod|kubernetes|k8s|"
@@ -438,6 +447,7 @@ class Normaliser:
         self.mapping = {kind: _norm(field) for kind, field in (mapping or {}).items()}
         self.used = {}                            # (kind, field) → events
         self.forwarded = 0
+        self.places = {}                          # address → what the log says of it
 
     def _index(self, fields):
         index = {}
@@ -524,9 +534,9 @@ class Normaliser:
                 "probe": probe_of(str(url)) if url else None,
                 "signup": int(method not in ("GET", "HEAD", "OPTIONS") and bool(SIGN_UP.search(route or ""))),
                 "trace": str(found["trace"][1] or "")[:200] or None,
-                "identities": self._identities(found, fields, text)}
+                "identities": self._identities(found, fields, text, index)}
 
-    def _identities(self, found, fields, text):
+    def _identities(self, found, fields, text, index):
         ids = {}
         path, ip = found["ip"]
         if ip is None:                            # by the shape of the value
@@ -540,6 +550,7 @@ class Normaliser:
                     path, ip = "(message text)", parse_ip(hits.pop())
         if ip:
             ids["ip"] = ip[0]
+            self._place(ip[0], fields, index)
             self._count("ip", path)
         path, user = found["user"]
         if user is None:
@@ -557,6 +568,15 @@ class Normaliser:
             ids["agent"] = str(agent)[:300]
             self._count("agent", path)
         return ids
+
+    def _place(self, address, fields, index):
+        known = self.places.setdefault(address, {})
+        if len(known) == len(PLACES):
+            return
+        for key, names in PLACES.items():
+            path = next((index[n] for n in names if n in index and not NOT_THE_CLIENT.search(index[n].lower())), None)
+            if path and str(fields[path]).strip().lower() not in PLACEHOLDERS:
+                known.setdefault(key, str(fields[path])[:200])
 
     def _count(self, kind, path):
         key = (kind, redact(path, 80))

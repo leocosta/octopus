@@ -9,7 +9,7 @@ source "$OCTOPUS_DIR/tests/lib/assert.sh"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 LOGS="$WORK/logs"; REPO="$WORK/shop"; mkdir -p "$LOGS" "$REPO"; git -C "$REPO" init -q
-export IV_BASE="$WORK/store"
+export IV_BASE="$WORK/store" IV_GEO_DIR="$WORK/no-geo"
 python3 "$OCTOPUS_DIR/tests/lib/investigate_logs.py" "$LOGS" || exit 1
 
 iv() { ( cd "$REPO" && bash "$OCTOPUS_DIR/cli/octopus.sh" investigate "$@" ); }
@@ -266,6 +266,56 @@ check "the terminal lists what was not checked" has_re '^not-checked\|' echo "$O
 check "and the report too"                      contains "What was checked" "$(cat "$LAST/report.html")"
 run "$LOGS/proxy.ndjson"
 check "the address of a proxy does not count as a client" test "$(state address-change)" = "not checked"
+
+# --- where the calls came from -------------------------------------------------------
+internal() { cat "$LAST/report-internal.html"; }
+country() { field '[c["country"] for c in f["clients"] if c["client"]=="ip-01"][0]'; }
+run "$LOGS/attack-stuffing.ndjson"
+check "real addresses are shown only on request" test ! -e "$LAST/report-internal.html"
+check "a country nobody recorded is not guessed" test "$(country)" = None
+iv render --with-addresses >/dev/null
+check "a finished investigation can be rendered with them" contains "203.0.113.9" "$(internal)"
+run "$LOGS/attack-stuffing.ndjson" --with-addresses --geo "$LOGS/geo/country.mmdb" --geo "$LOGS/geo/network.mmdb"
+check "the internal report shows address, country and network" test "$(internal | grep -cE '203\.0\.113\.9.*NL.*AS64500 Example Hosting')" = 1
+check "it is marked as confidential"            contains "Confidential" "$(internal)"
+check "text of a database stays inert"          lacks "<b>Ltd" internal
+check "only its owner can read it"              test "$(stat -c %a "$LAST/report-internal.html" "$LAST/origins.json" | sort -u)" = 600
+check "the terminal gives its path"             has_re '^internal\|-\|.*report-internal.html$' echo "$OUTPUT"
+check "and no address"                          lacks_text "203.0.113" "$OUTPUT"
+check "the shareable report has the country"    contains "<td>NL</td>" "$(cat "$LAST/report.html")"
+check "but no address and no network"           test -z "$(grep -lE '203\.0\.113|64500|Example Hosting' "$LAST/report.html" "$LAST/findings.json")"
+check "a place does not change the verdict"     test "$(summary_of)" = "$WANT"
+IV_GEO_DIR="$LOGS/geo" run "$LOGS/attack-stuffing.ndjson"
+check "databases in the usual folder are used"  test "$(country)" = NL
+run "$LOGS/attack-stuffing.ndjson" --geo "$LOGS/flat.mmdb" --with-addresses
+check "databases with flat fields are read"     has_re 'FR.*AS64501 Flat Networks' internal
+run "$LOGS/origin-v6.ndjson" --geo "$LOGS/geo/country.mmdb"
+check "an IPv6 address is placed"               test "$(country)" = SE
+run "$LOGS/origin-logged.ndjson" --with-addresses
+check "what the log records is used"            has_re '203\.0\.113\.9.*BR.*AS64502' internal
+run "$LOGS/origin-logged.ndjson" --geo "$LOGS/geo/country.mmdb"
+check "a database wins over the log"            test "$(country)" = NL
+run "$LOGS/origin-nested.ndjson" --with-addresses
+check "nested fields are read, not the server's" has_re 'PT.*AS64503 Nested Net' internal
+run "$LOGS/origin-forged.ndjson"
+check "a country is a code, never free text"    test "$(country)" = None
+run "$LOGS/origin-profile.ndjson"
+check "the country of a profile is not a place" test "$(country)" = None
+run "$LOGS/attack-distributed.ndjson" --with-addresses
+check "every address that attacked an account is listed" test "$(internal | grep -oE '<td>203\.0\.113\.[0-9]+</td>' | sort -u | wc -l)" = 25
+check "but not the visitors around it"          lacks "<td>198.51.100." internal
+run "$LOGS/wide-spray.ndjson" --with-addresses
+check "so are those of an attack spread over many" test "$(internal | grep -oE '<td>[0-9.]+</td>' | sort -u | wc -l)" -ge 30
+origin() { python3 -I -c 'import json,sys; a=json.load(open(sys.argv[1]))["addresses"]; print(eval(sys.argv[2], {"a": a}))' "$LAST/origins.json" "$1"; }
+check "a visitor who got in is not presented as an attacker" test "$(origin '{x["reading"] for x in a if x["worked"]}')" = "{'one of many, perhaps a visitor'}"
+check "and comes after the others"              test "$(origin 'a[0]["worked"], a[-1]["worked"] > 0')" = "(0, True)"
+run "$LOGS/attack-stuffing.ndjson" --with-addresses
+check "a client reported on its own keeps its verdict" test "$(origin 'a[0]["reading"]')" = "likely attack"
+for name in cut loop; do
+  has "cannot read" iv run "$LOGS/attack-stuffing.ndjson" --geo "$LOGS/$name.mmdb"; r=$?
+  check "$name: a damaged database is refused, not trusted" test $r = 0
+done
+check "so is a file that is not one"            has "cannot read" iv run "$LOGS/access.log" --geo "$LOGS/access.log"
 
 # --- period, baseline, limits --------------------------------------------------
 run "$LOGS/attack-stuffing.ndjson" --to 2026-01-15T14:00:50Z

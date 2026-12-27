@@ -130,6 +130,11 @@ evidence, an unknown id or a real identifier; fix what it names.
 Give the verdict with its confidence, what to check first, the gaps, and the
 report path. "Inconclusive" is a result: say what is missing.
 
+- **Addresses, country and network** — the user runs `octopus investigate render
+  --with-addresses` and opens `report-internal.html`. Never open that file,
+  `origins.json` or `identities.json`. For places the log does not record, they
+  can leave a `.mmdb` file (GeoLite2, DB-IP) in `~/.config/octopus/geo/` before
+  the run. A country is a clue, never proof of who did it.
 - **To act on a client**, the user runs `octopus investigate reveal ip-01`
   themselves. Never run it: its output would bring the real value into the
   conversation.
