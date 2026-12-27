@@ -25,6 +25,7 @@ import investigate_accounts as accounts                           # noqa: E402
 import investigate_checks as checks                               # noqa: E402
 import investigate_events as ev                                   # noqa: E402
 import investigate_links as links                                 # noqa: E402
+import investigate_origins as origins                             # noqa: E402
 import investigate_slow as slow                                   # noqa: E402
 import investigate_story as story                                 # noqa: E402
 import investigate_wide as wide                                   # noqa: E402
@@ -602,7 +603,7 @@ def judge(case, capped):
     return INCONCLUSIVE, "low", "Unusual volume alone does not tell an attack from a busy client."
 
 
-def build(db, args, normaliser, files, limits, routes, baseline):
+def build(db, args, normaliser, files, limits, routes, baseline, databases):
     names = Pseudonyms()
     signals = Detector(db, limits, routes).run()
     signals = merge_views(signals + slow.find_slow(db, limits, slow.make_factory(Window), signals))
@@ -676,7 +677,15 @@ def build(db, args, normaliser, files, limits, routes, baseline):
                 "time": iso(r["ts"]), "route": r["route"]} for r in links.registrations(db, suspects)]
 
     entered = [c for c in ranked if c not in suspects and any(s["type"] == "success-after-failures" for s in c["signals"])]
-    stories = story.tell(db, suspects + entered, names, iso)
+    stories, followed = story.tell(db, suspects + entered, names, iso)
+
+    def locate(address):
+        return origins.place(address, databases, normaliser.places.get(address))
+
+    for client, case in zip(clients, ranked):
+        client["country"] = locate(case["value"])["country"] if case["kind"] == "ip" else None
+    sources = origins.collect(db, [c for c in ranked if not c["background"] and c["verdict"] != LEGITIMATE],
+                              names, followed, where, locate, iso)
 
     for e in evidence:                            # last, when every client has its name
         e["route"] = names.mask(e["route"], db)
@@ -706,7 +715,7 @@ def build(db, args, normaliser, files, limits, routes, baseline):
         "identification": [{"identity": k, "field": f, "events": n, "share": round(n / max(span[2], 1), 3)}
                            for (k, f), n in sorted(normaliser.used.items(), key=lambda kv: -kv[1])][:12],
         "forwarded": normaliser.forwarded > 0, "limits": {**limits, "routes": routes},
-    }, names
+    }, names, sources
 
 
 def timeline(db, signals):
@@ -773,6 +782,7 @@ def cmd_run(args):
             sys.exit(f"investigate: --map takes user|session|ip|agent|route|method|status=<field>, not '{item}'")
         mapping[kind] = field
     limits, routes = read_config(args.config)
+    databases = origins.open_databases(args.geo)
     normaliser = ev.Normaliser(mapping)
     with tempfile.TemporaryDirectory(prefix="octopus-investigate-") as tmp:      # mode 700
         db = ev.open_store(os.path.join(tmp, "events.db"))
@@ -786,12 +796,13 @@ def cmd_run(args):
             db.executescript(ev.INDEXES)
             if args.baseline:
                 peaks = baseline_peaks(db, limits, routes)
-            findings, names = build(db, args, normaliser, files, limits, routes, peaks)
+            findings, names, sources = build(db, args, normaliser, files, limits, routes, peaks, databases)
         finally:
             db.close()
     os.makedirs(args.out, mode=0o700)
     write_private(os.path.join(args.out, "findings.json"), findings)
     write_private(os.path.join(args.out, "identities.json"), names.table())
+    write_private(os.path.join(args.out, "origins.json"), sources)
     print(f"verdict|{findings['verdict']}|{findings['confidence']}")
     for e in findings["evidence"]:
         print(f"signal|{e['id']}|{e['signal']}|{e['client']}|{e['measured']}")
@@ -860,6 +871,7 @@ def main():
     run.add_argument("--from", dest="start")
     run.add_argument("--to", dest="end")
     run.add_argument("--baseline", action="append", default=[])
+    run.add_argument("--geo", action="append", default=[])
     run.add_argument("--map", action="append", default=[])
     run.add_argument("--title", default="Log investigation")
     run.add_argument("--config", default=".octopus.yml")

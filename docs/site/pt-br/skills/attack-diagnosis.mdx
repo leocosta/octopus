@@ -3,7 +3,7 @@ title: attack-diagnosis
 description: Descubra, a partir de logs exportados, se um comportamento foi um ataque. Detecção, evidências e veredito são calculados sem IA, os clientes aparecem sob pseudônimos e o resultado é um único relatório HTML.
 sidebar:
   order: 33
-source_hash: "sha256:68d34396b9148724bb2e3f7b7d66fa1d846039c1d520326ee0abfeb138e1f28d"
+source_hash: "sha256:9392fd614f534297a9aae88f00f57bf633991c89fa304e82e1bf0111efdcdcdf"
 needs_retranslation: false
 ---
 
@@ -102,6 +102,28 @@ veredito, as contas a verificar primeiro e os cadastros feitos por um cliente
 suspeito. Em seguida mostra o que cada cliente suspeito fez: o que alterou, leu ou
 teve recusado, quando entrou e que outros endereços usou. Depois vêm as evidências, a linha do
 tempo e as lacunas dos dados.
+
+### Endereços e lugares
+
+O relatório usa pseudônimos, para que você possa compartilhá-lo. Quando precisar
+dos endereços reais, para bloqueá-los ou escrever a um provedor, peça o relatório
+interno:
+
+```
+octopus investigate render --with-addresses
+```
+
+Ele grava `report-internal.html` ao lado do outro, com endereço, país, rede,
+horários e número de chamadas de cada cliente apontado. Esse arquivo tem dados
+pessoais e é marcado como confidencial. O assistente não o lê.
+
+O país e a rede vêm do log, quando um proxy ou uma plataforma de logs os registra,
+ou de um arquivo MaxMind DB (`.mmdb`) que você baixa, como GeoLite2 ou DB-IP.
+Deixe os arquivos em `~/.config/octopus/geo/` ou passe cada um com
+`--geo <arquivo>`. Nenhum endereço é enviado para fora.
+
+Um lugar é um indício, nunca uma prova: uma VPN ou um servidor em nuvem esconde o
+verdadeiro. Ele não muda o veredito.
 
 ## Limites ajustáveis
 

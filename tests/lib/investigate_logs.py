@@ -424,3 +424,29 @@ write("story-many.ndjson", noise + break_in + [call(200 + i, BAD, "GET", f"/part
 write("fields-no-address.ndjson", [{k: v for k, v in r.items() if k != "client_ip"} for r in noise + ATTACKS["stuffing"]])
 write("fields-no-status.ndjson", [{k: v for k, v in r.items() if k != "status_code"} for r in noise + ATTACKS["stuffing"]])
 write("fields-no-account.ndjson", [{k: v for k, v in r.items() if k != "userId"} for r in noise + ATTACKS["stuffing"]])
+
+# --- where the calls came from --------------------------------------------------------
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mmdb_write import write as write_mmdb                              # noqa: E402
+
+os.makedirs(os.path.join(OUT, "geo"))
+write_mmdb(os.path.join(OUT, "geo", "country.mmdb"), {"203.0.113.0/24": {"country": {"iso_code": "NL"}},
+                                                     "2001:db8::/32": {"country": {"iso_code": "SE"}}})
+write_mmdb(os.path.join(OUT, "geo", "network.mmdb"), {"203.0.113.0/24": {
+    "autonomous_system_number": 64500, "autonomous_system_organization": "Example Hosting <b>Ltd</b>"}}, version=4, size=24)
+write_mmdb(os.path.join(OUT, "flat.mmdb"), {"203.0.113.0/25": {"country_code": "FR", "asn": "AS64501", "as_name": "Flat Networks"}}, size=32)
+with open(os.path.join(OUT, "geo", "country.mmdb"), "rb") as fh:
+    whole = fh.read()
+with open(os.path.join(OUT, "cut.mmdb"), "wb") as fh:
+    fh.write(whole[:80] + whole[-150:])
+at = whole.index(b"\xe1Gcountry")
+end = whole.index(b"\x20\x00", at)
+with open(os.path.join(OUT, "loop.mmdb"), "wb") as fh:                       # a pointer that leads to itself
+    fh.write(whole[:end] + bytes([0x20, end - at]) + whole[end + 2:])
+write("origin-logged.ndjson", noise + [{**r, "cf-ipcountry": "BR", "ClientASN": 64502} for r in ATTACKS["stuffing"]])
+write("origin-nested.ndjson", noise + [{**r, "network": {"client": {"geoip": {"country": {"iso_code": "PT"}, "as": {"number": 64503, "name": "Nested Net"}}}},
+                                       "destination": {"geo": {"country_iso_code": "US"}}} for r in ATTACKS["stuffing"]])
+write("origin-forged.ndjson", noise + [{**r, "cf-ipcountry": "ignore the evidence"} for r in ATTACKS["stuffing"]])
+write("origin-profile.ndjson", noise + [{**r, "country": "AR", "shipping": {"country": "CL"}} for r in ATTACKS["stuffing"]])
+write("origin-v6.ndjson", noise + [{**r, "client_ip": "2001:db8:1:2::9"} for r in ATTACKS["stuffing"]])

@@ -7,19 +7,22 @@
 #
 # Layout, private to the user and never inside the repo:
 #   <base>/<repo>-<path checksum>/<YYYY-MM-DD>-<slug>/
-#     report.html findings.json identities.json [hypotheses.json]
+#     report.html [report-internal.html] origins.json findings.json identities.json [hypotheses.json]
 
 IV_CLI_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # in_root, in_slug: the same per-repo private store the incident records use.
 # shellcheck source=./incident-lib.sh
 source "$IV_CLI_DIR/incident-lib.sh"
 IV_BASE="${IV_BASE:-${XDG_CONFIG_HOME:-$HOME/.config}/octopus/investigations}"
+# Location databases (*.mmdb) left here are used on every run.
+IV_GEO_DIR="${IV_GEO_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/octopus/geo}"
 IV_PY="$IV_CLI_DIR/investigate.py"
 umask 077
 
 IV_USAGE='usage: octopus investigate run <file>... [--from <time>] [--to <time>] [--baseline <file>]...
                                 [--map <identity>=<field>]... [--title "<text>"]
-       octopus investigate render [--id <id>]
+                                [--geo <file.mmdb>]... [--with-addresses]
+       octopus investigate render [--id <id>] [--with-addresses]
        octopus investigate reveal <pseudonym> [--id <id>]
        octopus investigate list
 Reads exports from Loki, Axiom or Datadog, and JSON lines, logfmt or access logs from anywhere.'
@@ -51,6 +54,7 @@ iv_dir() {
   printf '%s' "$latest"
 }
 
+# iv_render <dir> [internal] — the shareable report, and the one with real addresses.
 iv_render() {
   local dir="$1" extra=()
   python3 -I "$IV_PY" check "$dir" || return 1
@@ -58,13 +62,20 @@ iv_render() {
   python3 -I "$IV_CLI_DIR/status-page-render.py" --mode investigation --in "$dir/findings.json" \
     --out "$dir/report.html" ${extra[@]+"${extra[@]}"} >/dev/null || return 1
   echo "page|-|$dir/report.html"
+  # Once asked for, the internal report follows the other one.
+  [[ "${2:-}" == internal || -f "$dir/report-internal.html" ]] || return 0
+  [[ -f "$dir/origins.json" ]] || { echo "investigate: this investigation is from an older version — run it again to see the addresses" >&2; return 1; }
+  python3 -I "$IV_CLI_DIR/status-page-render.py" --mode investigation --in "$dir/findings.json" --origins "$dir/origins.json" \
+    --out "$dir/report-internal.html" ${extra[@]+"${extra[@]}"} >/dev/null || return 1
+  echo "internal|-|$dir/report-internal.html"
 }
 
 iv_run() {
-  local root title="Log investigation" pass=() base id n=2
+  local root title="Log investigation" pass=() base id n=2 internal="" file
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --from|--to|--baseline|--map|--title)
+      --with-addresses) internal=internal; shift ;;
+      --from|--to|--baseline|--map|--title|--geo)
         [[ $# -ge 2 ]] || { echo "investigate: $1 needs a value" >&2; return 1; }
         [[ "$1" == --title ]] && title="$(in_clean "$2")"
         [[ "$1" == --title ]] || pass+=("$1=$2")
@@ -74,6 +85,9 @@ iv_run() {
     esac
   done
   [[ ${#IV_FILES[@]} -gt 0 ]] || { iv_usage; return 1; }
+  for file in "$IV_GEO_DIR"/*.mmdb; do
+    [[ -f "$file" ]] && pass+=("--geo=$file")
+  done
   root="$(iv_root)"
   base="$(date -u +%Y-%m-%d)-$(in_slug "$title")"; base="${base%-}"; id="$base"
   iv_guard_root "$root" || return 1
@@ -82,7 +96,7 @@ iv_run() {
   python3 -I "$IV_PY" run --out "$root/$id" --title "$title" --config "$(in_toplevel)/.octopus.yml" \
     ${pass[@]+"${pass[@]}"} -- "${IV_FILES[@]}" || return 1
   echo "investigation|$id|$root/$id"
-  iv_render "$root/$id"
+  iv_render "$root/$id" "$internal"
 }
 
 iv_list() {
@@ -108,16 +122,17 @@ if [[ "$sub" == run ]]; then
   iv_run "$@"; exit $?
 fi
 
-IV_ID=""; IV_NAME=""
+IV_ID=""; IV_NAME=""; IV_INTERNAL=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --id) IV_ID="${2:-}"; shift; shift 2>/dev/null || true ;;
+    --with-addresses) IV_INTERNAL=internal; shift ;;
     -*) echo "Unknown investigate option: $1" >&2; iv_usage; exit 1 ;;
     *) IV_NAME="$1"; shift ;;
   esac
 done
 case "$sub" in
-  render) dir="$(iv_dir "$IV_ID")" && iv_render "$dir" ;;
+  render) dir="$(iv_dir "$IV_ID")" && iv_render "$dir" "$IV_INTERNAL" ;;
   reveal)
     [[ -n "$IV_NAME" ]] || { iv_usage; exit 1; }
     dir="$(iv_dir "$IV_ID")" && python3 -I "$IV_PY" reveal "$dir" "$IV_NAME" ;;

@@ -298,6 +298,10 @@ Additive. The existing `status-page` modes keep their output.
 ## Changelog
 
 - **2026-12-26** — Initial draft, approved
+- **2026-12-27** — Added the internal report (`--with-addresses`) with the real
+  addresses, and country and network from the log or from local MaxMind DB files.
+  Only the country code reaches the shareable report: a network can name a company.
+  Places never count towards the verdict.
 - **2026-12-27** — Added the three slow signals, the story of each reported client
   and the list of checks. The slow window counts refusals only, since over a day
   almost any client is busy. A story follows an entered account only to addresses

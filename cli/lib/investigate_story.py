@@ -13,16 +13,18 @@ WORKED = RESULTS[:4]
 
 
 def tell(db, cases, names, iso):
-    """One story per suspect. `cases` come ranked."""
+    """One story per suspect, and the addresses each one used. `cases` come ranked."""
     db.execute("CREATE TEMP TABLE IF NOT EXISTS followed(id INTEGER PRIMARY KEY)")
-    stories = []
+    stories, followed = [], {}
     for case in cases[:MAX_STORIES]:
         db.execute("DELETE FROM followed")
         ties, entered = _follow(db, case, names)
+        followed[names.of(case["kind"], case["value"])] = [
+            r[0] for r in db.execute("SELECT DISTINCT ip FROM events JOIN followed USING(id) WHERE ip IS NOT NULL")]
         steps, omitted, totals = _steps(db, names, iso)
         stories.append({"client": names.of(case["kind"], case["value"]), "ties": ties, "entered": iso(entered) if entered else None,
                         "totals": totals, "steps": steps, "omitted": omitted})
-    return stories
+    return stories, followed
 
 
 def _follow(db, case, names):

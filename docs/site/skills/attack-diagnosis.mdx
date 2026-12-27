@@ -97,6 +97,27 @@ made. Then comes what each reported client did: what it changed, read or was
 refused, when it got in and which other addresses it used. After that, the evidence, the timeline and the
 gaps in the data.
 
+### Addresses and places
+
+The report uses pseudonyms, so that you can share it. When you need the real
+addresses, to block them or to write to a provider, ask for the internal report:
+
+```
+octopus investigate render --with-addresses
+```
+
+It writes `report-internal.html` beside the other one, with the address, country,
+network, times and number of calls of each client reported. It holds personal
+data and is marked as confidential. The assistant does not read it.
+
+The country and the network come from the log, when a proxy or a log platform
+records them, or from a MaxMind DB file (`.mmdb`) that you download, such as
+GeoLite2 or DB-IP. Leave the files in `~/.config/octopus/geo/`, or pass each one
+with `--geo <file>`. No address is sent anywhere.
+
+A place is a clue, never proof: a VPN or a cloud server hides the real one. It
+does not change the verdict.
+
 ## Limits you can tune
 
 Thirty repetitions, or thirty different resources, in five minutes. A route that
