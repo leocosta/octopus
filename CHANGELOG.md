@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.106.1] - 2026-12-27
+
+🐛 **Install and update keep working when the GitHub API refuses.** The API allows 60 requests an hour for each network, so a team behind one address can use them up. `octopus install`, `octopus update`, `install.sh` and `install.ps1` now ask the releases page in that case, which has no such limit. When neither answers, they stop before installing anything, say why and show how to choose a version. Before, `octopus install` failed without a reason, and `octopus update` could keep the current version without a word. A mirror set with `OCTOPUS_API_ENDPOINT` is never replaced by GitHub. (#264)
+
+**Upgrade note:** if `octopus update` cannot find this version because of that limit, run `octopus update --version v1.106.1`.
+
 ## [1.106.0] - 2026-12-27
 
 ✨ **`octopus investigate` reads the evidence you already have.** CSV and Excel (`.xlsx`) tables now work, and so does any export compressed with gzip. The separator, the encoding and the header are found by themselves, with column names in English, Portuguese or Spanish. What a file leaves open is asked for, never guessed: `--date-order` when `03/02` could be February or March, `--timezone` when the times do not say their zone, `--logins` when every row is a login, and `--map` for a column with a name of its own. Totals and rows that do not fit the header are reported as gaps. (#263)
