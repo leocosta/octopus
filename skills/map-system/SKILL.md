@@ -2,12 +2,10 @@
 name: map-system
 model: sonnet
 description: >
-  Map a repository at a higher level in its domain vocabulary. Two modes:
-  simplified is a one-shot ~30-line textual orientation; complete (default)
-  does an exhaustive pass and renders a self-contained themed HTML deck
-  (overview, business insights, architecture, API/data contracts). --save (on)
-  writes docs/system-map/; --output markdown|html. Manual invocation only.
-  Ships in starter.
+  Map a repository in its domain vocabulary. simplified: a ~30-line textual
+  orientation; complete (default): an exhaustive pass rendered as a
+  self-contained HTML deck. --save writes docs/system-map/; --output
+  markdown|html. Manual only.
 ---
 
 # System Mapping

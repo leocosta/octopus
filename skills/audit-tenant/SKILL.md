@@ -2,11 +2,10 @@
 name: audit-tenant
 model: sonnet
 description: >
-  Pre-merge audit of multi-tenant data-scope enforcement (branch/PR): queries
-  bypassing tenant filters, DbContexts missing HasQueryFilter on new entities,
-  raw SQL without tenant restriction, route ids used without ownership checks,
-  joins to unfiltered tables, cross-tenant admin endpoints. Severity-tiered
-  report with confidence labels.
+  Pre-merge audit of multi-tenant data scope: queries bypassing tenant
+  filters, new entities without HasQueryFilter, raw SQL without tenant
+  restriction, ids without ownership checks, cross-tenant admin endpoints.
+  Severity-tiered report.
 triggers:
   paths: []
   keywords: ["tenant", "multi-tenant", "organization"]

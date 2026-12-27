@@ -1,12 +1,10 @@
 ---
 name: fleet-bootstrap
 description: >
-  Converge a fleet of repos onto a layered Octopus standard (baseline + per-
-  stack profile + adoption tier) by composing each repo's .octopus.yml from
-  one fleet.yml and running octopus setup in each. Multi-stack and legacy
-  first-class; tiers T0/T1/T2 phase adoption. Dry-run by default, non-
-  destructive per-key merge, never force-pushes. Pairs with audit-fleet.
-  Manual; quality/tech-lead bundle.
+  Converge a fleet of repos onto a layered Octopus standard (baseline + stack
+  profile + adoption tier): composes each .octopus.yml from one fleet.yml and
+  runs octopus setup. Dry-run by default, non-destructive merge. Pairs with
+  audit-fleet. Manual.
 triggers:
   keywords: ["fleet bootstrap", "bootstrap the fleet", "roll out octopus", "standardize repos", "bulk octopus setup", "converge the fleet"]
 ---

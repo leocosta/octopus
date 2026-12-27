@@ -1,11 +1,10 @@
 ---
 name: interview
 description: >
-  Interactive requirements interview — one question at a time down the
-  decision tree of a new feature/problem until shared understanding. No
-  dependency on CONTEXT.md/docs. Produces a confirmed summary ready for doc-
-  align, doc-prd, or implement. Greenfield counterpart to doc-align; pairs
-  with doc-research (area-level vs one feature).
+  Requirements interview, one question at a time, for a new feature or problem
+  until shared understanding. Needs no CONTEXT.md or docs; ends in a summary
+  ready for doc-align, doc-prd or implement. For area-level exploration use
+  doc-research.
 ---
 
 # Requirements Interview

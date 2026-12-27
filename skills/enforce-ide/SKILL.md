@@ -1,11 +1,9 @@
 ---
 name: enforce-ide
 description: >
-  Write a baseline .editorconfig and (opt-in) .vscode/ settings + extensions
-  aligned with the project's formatter and linter — the editor layer between
-  keystroke and commit. Detects stack via file extensions; merges keys
-  conservatively, never overwrites a user value. Pairs with enforce-precommit
-  and the guardrails bundle.
+  Write a baseline .editorconfig and, opt-in, .vscode/ settings and extensions
+  aligned with the project's formatter and linter. Detects the stack; never
+  overwrites a user value. Pairs with enforce-precommit.
 triggers:
   paths: [".editorconfig", ".vscode/settings.json", ".vscode/extensions.json", ".octopus.yml"]
   keywords: ["enforce ide", "editorconfig", "vscode settings", "guardrails ide", "editor consistency"]

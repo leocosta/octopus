@@ -2,11 +2,9 @@
 name: knowledge-briefing
 model: haiku
 description: >
-  Proactive cadence summary over a knowledge root — 'what changed / what needs
-  you today' without being asked. Deterministic core (octopus briefing, over
-  the octopus kr registry) computes the change-delta since a per-root
-  watermark and composes octopus hygiene + synthesize; this skill narrates it,
-  grounded to source nodes, on the cheapest tier.
+  'What changed and what needs you today' over a knowledge root: narrates the
+  change since the last watermark plus hygiene and synthesis results, grounded
+  to source nodes, on the cheapest tier.
 triggers:
   paths: ["docs/**", "knowledge/**", "CONTEXT.md"]
   keywords: ["briefing", "daily", "weekly", "what changed", "what's new"]

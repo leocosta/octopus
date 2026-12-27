@@ -1,10 +1,9 @@
 ---
 name: plan-backlog
 description: >
-  Scan the repo's planning directories and roadmap for hygiene issues — orphan
-  plans, plans for completed RMs outside archive/, duplicates for one RM,
-  broken internal links, roadmap entries without a plan, and stale plans.
-  Read-only by default; --fix applies reversible moves to plans/archive/.
+  Scan planning directories and roadmap for orphan plans, completed plans
+  outside archive/, duplicates, broken links, roadmap entries without a plan
+  and stale plans. Read-only by default; --fix moves to plans/archive/.
 triggers:
   paths: ["plans/**", "docs/plans/**", "docs/roadmap.md", "roadmap.md"]
   keywords: ["backlog", "roadmap", "RM-"]

@@ -21,10 +21,11 @@ BUDGET="$SCRIPT_DIR/scripts/context-budget.sh"
 # After trimming 24 verbose descriptions: REGISTRY 8013 -> 6461 tok.
 # After trimming 18 mid-size descriptions: REGISTRY 6461 -> 6137 tok.
 # RM-134: registry now includes role descriptions (+~398 tok) -> 6535.
+# After trimming 38 more descriptions: REGISTRY 7575 -> ~6300 tok.
 # RM-133 will trim roles; RM-132 will compress the per-stack rule budgets.
 MAX_ALWAYS_TOKENS=3000
-MAX_REGISTRY_TOKENS=6600
-MAX_TOTAL_TOKENS=9500
+MAX_REGISTRY_TOKENS=6500
+MAX_TOTAL_TOKENS=9400
 MAX_DUP_MARKERS=0
 # RM-132: stack rules are example-heavy (code blocks are the value) with
 # already-terse prose; the only safe automated cut was the csharp override

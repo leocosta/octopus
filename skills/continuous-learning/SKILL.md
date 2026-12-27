@@ -2,11 +2,9 @@
 name: continuous-learning
 model: sonnet
 description: >
-  Capture insights, test hypotheses, and promote confirmed patterns to rules
-  (adapted for multi-agent environments). Default mode is single-
-  developer/session capture to knowledge/. Team mode aggregates recurring
-  review feedback across the fleet into rule-promotion candidates — fleet-wide
-  patterns promote to shared workspace rules, single-repo patterns stay local.
+  Capture insights, test hypotheses and promote confirmed patterns to rules.
+  Default mode captures one session to knowledge/; team mode turns recurring
+  review feedback across the fleet into rule candidates.
 triggers:
   paths: ["knowledge/**", "docs/learning/**", "docs/research/**"]
   keywords: ["hypothesis", "recurring feedback", "team pattern", "keeps coming up", "promote to rule"]

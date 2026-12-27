@@ -1,11 +1,10 @@
 ---
 name: standards
 description: >
-  Self-serve lookup answering 'what's our standard for X, and why?' from the
-  team's own sources — docs/adr/ (decisions), rules/ (incl. *.local.md
-  overrides), CONTEXT.md (vocabulary), knowledge/ (facts) — in that
-  precedence, with the source cited. Never invents: routes to doc-adr or a
-  rules override when nothing covers it. Read-only. Docs bundle.
+  Self-serve answer to 'what's our standard for X, and why?' from docs/adr/,
+  rules/, CONTEXT.md and knowledge/, in that precedence, with the source
+  cited. Never invents: routes to doc-adr or a rules override when nothing
+  covers it. Read-only.
 triggers:
   keywords: ["what's our standard", "what is our standard", "our convention for", "is there a rule for", "why do we", "how do we do", "team standard"]
 ---

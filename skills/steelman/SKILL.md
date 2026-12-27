@@ -2,12 +2,10 @@
 name: steelman
 model: sonnet
 description: >
-  Build the strongest possible version of the argument against your own position —
-  the best evidence, the best framing, the most competent critic who would plausibly
-  exist — then show which parts actually bite and what you would have to believe for
-  your position to survive. Constructs the opposing case rather than attacking yours;
-  for attacking, use council's Contrarian. Standalone, and invoked by doc-adr before
-  an alternative is rejected. Read-only.
+  Build the strongest version of the argument against your own position, then
+  show which parts bite and what you would have to believe for it to survive.
+  Constructs the opposing case rather than attacking yours; for attacking, use
+  council's Contrarian. Also invoked by doc-adr. Read-only.
 triggers:
   paths: []
   keywords: ["steel man", "steelman", "strongest counterargument",

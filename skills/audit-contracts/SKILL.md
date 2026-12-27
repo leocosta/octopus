@@ -2,11 +2,9 @@
 name: audit-contracts
 model: sonnet
 description: >
-  Detect API-vs-frontend contract drift in multi-stack monorepos (.NET/Node
-  API + React/Vue/Astro). Given a branch/PR, flags endpoint additions without
-  consumers, removals/renames that break callers, DTO/enum drift, status-code
-  changes, auth-rule changes, and param changes. Severity-tiered report with
-  confidence labels.
+  Detect API-vs-frontend contract drift in multi-stack monorepos: endpoints
+  without consumers, removals or renames that break callers, DTO/enum drift,
+  status-code, auth and param changes. Severity-tiered report.
 triggers:
   paths: ["openapi/**", "contracts/**", "**/openapi.yaml", "**/openapi.json", "**/swagger.yaml"]
   keywords: []

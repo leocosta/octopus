@@ -1,13 +1,10 @@
 ---
 name: motion-promo
 description: >
-  Turn a running app into a high-fidelity, dynamic promo video by driving the
-  REAL product (headless Chrome) against a demo/sandbox environment, capturing
-  clean screens, and compositing a motion-design cut (kinetic typography,
-  cinematic push-ins, spotlight highlights, phone frames, scored) with
-  HyperFrames + GSAP. App-agnostic: reads a per-project promo.config and a
-  beats list; auto-extracts the target app's design system so overlays match
-  its brand. Emits 16:9 master + 9:16 cut.
+  Turn a running app into a dynamic promo video: drives the real product in
+  headless Chrome against a demo environment and composites a motion-design
+  cut with HyperFrames + GSAP. Reads a per-project promo.config and beats
+  list; emits 16:9 and 9:16.
 triggers:
   paths: ["video/**", "docs/marketing/**", "promo.config.*"]
   keywords: ["promo video", "demo video", "product video", "motion", "hero video", "landing page video", "sizzle"]

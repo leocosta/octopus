@@ -2,12 +2,10 @@
 name: definition-of-done
 model: sonnet
 description: >
-  Create, update, and validate the team's Definition of Done (docs/definition-
-  of-done.md). create/update scaffolds from a template and grills the manager
-  for team items; validate walks a diff/PR against the checklist
-  (met/unmet/not-applicable). Signal-only contract referencing existing
-  enforcement (architect, security, audit-*, guardrails) — never gates a
-  commit. Consumed by codereview.
+  Create, update and validate the team's Definition of Done
+  (docs/definition-of-done.md). create/update asks the manager for team items;
+  validate walks a diff or PR against the checklist. Signal-only; used by
+  codereview.
 triggers:
   keywords: ["definition of done", "is this done", "done criteria", "ready to merge", "ready to ship", "our DoD", "definition-of-done"]
 ---

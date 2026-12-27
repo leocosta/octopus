@@ -2,12 +2,10 @@
 name: audit-verification
 model: haiku
 description: >
-  Signal-only audit confronting a finished task against its run evidence: a
-  completion claimed without build/test/typecheck running (unverified-
-  completion-claim), and a diff referencing a file the build would reject
-  (unresolved-reference). Never blocks; runs on demand via /octopus:review-
-  proposals on the cheapest tier. Queued by the zero-LLM verification-check
-  Stop hook.
+  Signal-only audit of a finished task against its run evidence: completion
+  claimed without build, test or typecheck, and references to files that do
+  not exist. Never blocks; on demand via /octopus:review-proposals, cheapest
+  tier.
 triggers:
   keywords: ["audit verification", "verification check", "claimed done", "unverified", "did it run"]
 ---

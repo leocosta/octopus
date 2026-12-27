@@ -1,12 +1,10 @@
 ---
 name: consigliere-bootstrap
 description: >
-  Scaffold the private manager-workspace (consigliere knowledge base) at a
-  configured path: directory contract (sources/contexts/projects/people), per-
-  node state/journal/playbook, schemas, README, recorded in
-  consigliere.workspace. Establishes the write-guard — writes stay inside the
-  private workspace, never a code repo. Foundation for digest-source/context-
-  status/playbook-review. Manual; consigliere bundle.
+  Scaffold the private manager workspace (consigliere knowledge base) at a
+  configured path: sources/contexts/projects/people, per-node state, journal
+  and playbook. Sets the write-guard that keeps writes inside it. Manual;
+  consigliere bundle.
 triggers:
   keywords: ["consigliere bootstrap", "set up manager workspace", "scaffold manager-workspace", "init consigliere", "create my consigliere"]
 ---

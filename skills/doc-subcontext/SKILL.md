@@ -1,11 +1,9 @@
 ---
 name: doc-subcontext
 description: >
-  Create a scoped CLAUDE.md at a monorepo subdirectory, capturing only that
-  area's conventions without duplicating the parent. Reads the parent first,
-  asks only about local conventions, writes lean (50–100 lines), cross-
-  references 'inherits from ../CLAUDE.md' instead of copying. Pairs with
-  compress-skill and doc-lifecycle. Family doc-*.
+  Create a lean CLAUDE.md (50–100 lines) for a monorepo subdirectory with only
+  that area's conventions. Reads the parent first and references it instead of
+  copying. Pairs with compress-skill and doc-lifecycle.
 ---
 
 # Subdirectory CLAUDE.md Authoring
