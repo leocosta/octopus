@@ -5,21 +5,30 @@ source "${BASH_SOURCE[0]%/*}/../../cli/lib/python.sh" 2>/dev/null || true
 # files the same command adds to that commit — after
 # `cd`, `git -C <dir>`, `&&` chains — as parsed by cli/lib/hook_git.py (#249).
 # Exit 2 = block the tool use
+#
+# With --staged it checks only what is staged in the current repository, with no
+# command to parse: hooks/git/detect-secrets.sh runs it from git's pre-commit.
 
 set -euo pipefail
 
 HOOK_GIT="${BASH_SOURCE[0]%/*}/../../cli/lib/hook_git.py"
-input=$(cat)
+STAGED_ONLY=false
+[[ "${1:-}" == --staged ]] && STAGED_ONLY=true
+if $STAGED_ONLY; then input=""; else input=$(cat); fi
 
 # Fail open — blocking every Bash call on a machine without Python would make
 # it unusable — but never silently: a quiet no-op guard is how #245 hid.
-if [[ -n "${OCTOPUS_PYTHON_MISSING:-}" ]]; then
+if ! $STAGED_ONLY && [[ -n "${OCTOPUS_PYTHON_MISSING:-}" ]]; then
   echo "WARNING: detect-secrets disabled: no Python 3 to parse the command." >&2
   exit 0
 fi
 
 rc=0
-commit_dirs=$(printf '%s' "$input" | python3 "$HOOK_GIT" commit-dirs 2>&1) || rc=$?
+if $STAGED_ONLY; then
+  commit_dirs="."
+else
+  commit_dirs=$(printf '%s' "$input" | python3 "$HOOK_GIT" commit-dirs 2>&1) || rc=$?
+fi
 if [[ $rc -ne 0 ]]; then
   echo "WARNING: detect-secrets could not check this command: ${commit_dirs:-exit $rc}" >&2
   exit 0
@@ -151,7 +160,9 @@ done <<< "$commit_dirs"
 
 # This hook runs before the command, so what the command stages on its way to
 # the commit is not in the index yet.
-if printf '%s' "$input" | python3 "$HOOK_GIT" commit-files >"$work/files" 2>"$work/error"; then
+if $STAGED_ONLY; then
+  :
+elif printf '%s' "$input" | python3 "$HOOK_GIT" commit-files >"$work/files" 2>"$work/error"; then
   scan_working_copy <"$work/files"
 else
   echo "WARNING: detect-secrets checked only the staged files: $(cat "$work/error")" >&2
