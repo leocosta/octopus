@@ -3,7 +3,7 @@ title: attack-diagnosis
 description: Descubra, a partir de logs exportados, se um comportamento foi um ataque. Detecção, evidências e veredito são calculados sem IA, os clientes aparecem sob pseudônimos e o resultado é um único relatório HTML.
 sidebar:
   order: 33
-source_hash: "sha256:0cbdfb06cbe9c85ff6d3c9371070e5ca4ce7bffb42d8aa980b800ec769a68b05"
+source_hash: "sha256:68d34396b9148724bb2e3f7b7d66fa1d846039c1d520326ee0abfeb138e1f28d"
 needs_retranslation: false
 ---
 
@@ -14,7 +14,8 @@ evidências sustentam.
 
 ## Como usar
 
-Exporte o período do Loki, Axiom ou Datadog e rode:
+Exporte o período do Loki, Axiom, Datadog ou de qualquer lugar que guarde logs de
+requisição e rode:
 
 ```
 /octopus:attack-diagnosis loki.jsonl "os erros de login subiram por volta das 14h"
@@ -26,8 +27,9 @@ Ou sem assistente:
 octopus investigate run loki.jsonl --title "Pico de login" --from 2026-01-15T14:00:00Z
 ```
 
-JSON por linha, logfmt e access logs também funcionam, e dá para combinar vários
-arquivos. A skill traz uma consulta de exportação pronta para cada ferramenta. O
+JSON por linha, logfmt e access logs também funcionam, então um proxy, uma CDN ou
+uma plataforma de hospedagem servem tão bem quanto a aplicação. Dá para combinar
+vários arquivos. A skill traz uma consulta de exportação pronta para cada ferramenta. O
 Octopus nunca se conecta a elas nem pede suas credenciais.
 
 ## O que ele procura
@@ -42,12 +44,19 @@ Octopus nunca se conecta a elas nem pede suas credenciais.
 | `success-after-failures` | Um login aceito depois de uma série de falhas |
 | `login-failure-surge` | Muitos endereços falhando no login ao mesmo tempo |
 | `missing-route-surge` | Muitos endereços pedindo rotas que não existem |
+| `slow-credential-stuffing`, `slow-distributed-brute-force`, `slow-enumeration` | Os mesmos três, com poucas chamadas recusadas por hora ao longo de um dia |
+| `registration-surge` | Muitos endereços se cadastrando ao mesmo tempo |
+| `limit-evasion` | Um cliente que atinge um limite de requisições e endereços novos que continuam a mesma chamada |
 | `known-tool` | O user agent de uma ferramenta de ataque conhecida, como o ARTEX |
+| `account-change` | Com um período normal para comparar: uma conta conhecida usando rotas e endereços que nunca usou |
 
-Os dois sinais `-surge` somam todos os clientes, e é assim que aparece um ataque que
+Os sinais `-surge` somam todos os clientes, e é assim que aparece um ataque que
 troca de endereço a cada chamada. O relatório também aponta o ritmo de um agente
 de IA: rajadas curtas com pausas regulares. Esse ritmo e o nome de uma ferramenta
 reforçam a suspeita, mas nunca decidem o veredito sozinhos.
+
+Ele também aponta um cliente que troca de user agent sem parar enquanto suas
+chamadas são recusadas, e chamadas com tentativa de injeção ou de path traversal.
 
 O cliente é reconhecido por id de usuário ou de cliente, sessão, endereço IP ou
 user agent, qualquer que seja o nome do campo. O relatório mostra qual campo foi
@@ -64,8 +73,12 @@ usado, e `--map user=<campo>` corrige um palpite errado.
 - **Inconclusive** (inconclusivo) — todo o resto. O relatório diz por quê e o
   que falta.
 
+Todo endereço público é varrido o dia inteiro. Os clientes cuja varredura não
+encontrou nada ficam agrupados no fim, para não esconder o ataque que chegou a
+algum lugar.
+
 Volume sozinho nunca é chamado de ataque, e silêncio nunca é chamado de prova:
-um ataque lento fica abaixo de todos os limites. Um cliente falhando em uma única
+um ataque lento o bastante fica abaixo de todos os limites. Um cliente falhando em uma única
 conta também é inconclusivo, porque um app com senha antiga se comporta igual.
 
 O veredito é calculado, não escrito por IA. O assistente acrescenta hipóteses, e
@@ -85,7 +98,9 @@ octopus investigate reveal ip-01
 
 Um arquivo HTML, sem scripts nem recursos externos, em
 `~/.config/octopus/investigations/`, fora de qualquer repositório. Ele abre com o
-veredito e as contas a verificar primeiro; depois vêm as evidências, a linha do
+veredito, as contas a verificar primeiro e os cadastros feitos por um cliente
+suspeito. Em seguida mostra o que cada cliente suspeito fez: o que alterou, leu ou
+teve recusado, quando entrou e que outros endereços usou. Depois vêm as evidências, a linha do
 tempo e as lacunas dos dados.
 
 ## Limites ajustáveis
@@ -100,6 +115,11 @@ investigate:
   window_minutes: 5
   app_failed_logins: 30     # todos os clientes juntos
   app_missing_routes: 30
+  app_registrations: 30
+  slow_window_hours: 24
+  slow_accounts: 10         # contas em que um endereço não consegue entrar nesse tempo
+  limit_evasion: 2          # endereços novos que assumem uma chamada limitada
+  account_new_routes: 3     # rotas novas para uma conta, com --baseline
   routes:
     "/api/status": 300
 ```
@@ -109,9 +129,14 @@ semana anterior.
 
 ## O que ele não enxerga
 
-Um exploit único, ou uma credencial vazada usada em poucas chamadas, parece
-tráfego normal nos logs da aplicação. Esses casos pedem WAF, proteção de endpoint
-e logs de auditoria da nuvem. A análise também é feita depois do fato: ela não
+O relatório lista cada tipo de ataque que procurou e quais deles estes logs não
+conseguem mostrar. Sem endereços, por exemplo, não dá para saber que um atacante
+trocou de endereço. Corrija a exportação e rode de novo antes de confiar no silêncio.
+
+Um exploit único parece tráfego normal nos logs da aplicação. Ele pede WAF,
+proteção de endpoint e logs de auditoria da nuvem. Uma credencial vazada usada em
+poucas chamadas só aparece com `--baseline`, quando a conta também está no período
+normal. Nesse caso, o relatório aponta a conta, e quem a usa precisa confirmar. A análise também é feita depois do fato: ela não
 bloqueia nem alerta.
 
 ## Onde ele fica

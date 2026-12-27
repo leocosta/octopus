@@ -54,6 +54,12 @@ curl -s "https://api.$DD_SITE/api/v2/logs/events/search" -H "Content-Type: appli
   >> datadog.ndjson; echo >> datadog.ndjson
 ```
 
+**Anything else** — a reverse proxy, a CDN, a load balancer or a hosting platform
+often records the address and user agent that the application does not. Export
+its request log as JSON lines or in the access-log format, with time, method,
+path, status, client address and user agent, plus the user id if there is one.
+Different field names are fine: correct a wrong guess with `--map`.
+
 Export every call in the period, not only the errors: successes are what tells
 an office from an attacker. The same hour of a normal week makes a good
 `--baseline`.
@@ -77,6 +83,24 @@ It prints the verdict, the signals, the accounts to check first and the path of
   each account normally signs in from.
 - **`known-tool`** and **hints** (the pace of an AI agent) support an attack and
   never prove one. Ask whether a security test was scheduled.
+- **`account-change`** — only with `--baseline`: an account used addresses and
+  routes it never used before, as a leaked credential does. Suggest asking the
+  owner before revoking anything.
+- **`stories`** — what each reported client did, and where an account it entered
+  was used next. Lead with what `changed` or was `read` after `entered`; that is
+  the possible damage. "Changed" means a call that worked and may write data, so
+  ask what the route does before you call it damage.
+- **`checks`** — the attacks these logs could not show, and why. Name every one
+  that is `not checked`, with the field or the period to export. Never present
+  those as ruled out.
+- **`registrations`** — sign-ups accepted from a reported client or from the
+  addresses that took over its calls. They may be the attacker's accounts: list
+  them right after `check_first`. If the application names its sign-up route
+  another way, ask for it and look there too.
+- **`limit-evasion`** — one origin behind several addresses, tied by a rare user
+  agent. Alone, a service that sends from many addresses looks the same.
+- **`scans`** — clients whose scan found nothing. Mention the number only; every
+  public address receives them.
 - **`check_first`** — a login accepted after a run of failures. Say this first,
   whatever the verdict.
 
@@ -132,13 +156,21 @@ investigate:
   window_minutes: 5
   app_failed_logins: 30   # all clients together; raise it for a busy application
   app_missing_routes: 30
+  app_registrations: 30
+  slow_window_hours: 24
+  slow_accounts: 10       # accounts one address fails to enter in that time
+  limit_evasion: 2        # fresh addresses that take over a limited call
+  account_new_routes: 3   # routes new for an account, with --baseline
   routes:
     "/api/status": 300
 ```
 
-A slow attack stays below them, and so do a single exploit and a leaked
-credential used a few times. No signal never means no attack: for those, point
-to the WAF, the endpoint protection and the cloud audit logs.
+Slow attacks are looked for over a day, and only by their refused calls: export a
+whole day when one is suspected. Slower ones stay below the limits, and so does a
+single exploit. A leaked
+credential used a few times shows only with a `--baseline` in which the account
+appears. No signal never means no attack: for those, point to the WAF, the
+endpoint protection and the cloud audit logs.
 
 ## Integration with Other Skills
 

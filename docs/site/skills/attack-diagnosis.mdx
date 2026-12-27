@@ -11,7 +11,7 @@ by client over time and tells you which one the evidence supports.
 
 ## How to use it
 
-Export the period from Loki, Axiom or Datadog, then:
+Export the period from Loki, Axiom, Datadog or anything that keeps request logs, then:
 
 ```
 /octopus:attack-diagnosis loki.jsonl "login errors jumped around 14:00"
@@ -23,7 +23,8 @@ Or without an assistant:
 octopus investigate run loki.jsonl --title "Login spike" --from 2026-01-15T14:00:00Z
 ```
 
-JSON lines, logfmt and access logs work too, and several files can be combined.
+JSON lines, logfmt and access logs work too, so a proxy, a CDN or a hosting
+platform is as good a source as the application. Several files can be combined.
 The skill has a ready export query for each tool. Octopus never connects to them
 and never asks for their credentials.
 
@@ -39,12 +40,19 @@ and never asks for their credentials.
 | `success-after-failures` | A login accepted after a run of failures |
 | `login-failure-surge` | Many addresses failing to log in at the same time |
 | `missing-route-surge` | Many addresses asking for routes that do not exist |
+| `slow-credential-stuffing`, `slow-distributed-brute-force`, `slow-enumeration` | The same three, a few refused calls an hour over a day |
+| `registration-surge` | Many addresses signing up at the same time |
+| `limit-evasion` | A client that hits a rate limit, and fresh addresses that go on with the same call |
 | `known-tool` | The user agent of a known attack tool, such as ARTEX |
+| `account-change` | With a normal period to compare: a known account using routes and addresses it never used |
 
-The two surges add up all clients, which is how an attack that changes address on
+The surges add up all clients, which is how an attack that changes address on
 every call shows. The report also notes the pace of an AI agent: short bursts with
 steady pauses. That pace and a tool's name support an attack, but never decide
 the verdict alone.
+
+It also notes a client that keeps changing its user agent while its calls are
+refused, and calls that carry an injection or path traversal attempt.
 
 The client is recognised by user or customer id, session, IP address or user
 agent, whatever the field is called. The report shows which field was used, and
@@ -60,8 +68,11 @@ agent, whatever the field is called. The report shows which field was used, and
   also needs logs without gaps.
 - **Inconclusive** — anything else. The report says why and what is missing.
 
-Volume alone is never called an attack, and silence is never called proof: a
-slow attack stays below every limit. One client failing on one account is
+Every public address is scanned all day. Clients whose scan found nothing are
+grouped at the end, so that they do not hide the attack that reached something.
+
+Volume alone is never called an attack, and silence is never called proof: an
+attack slow enough stays below every limit. One client failing on one account is
 inconclusive too, because an app with an old password looks the same.
 
 The verdict is computed, not written by AI. The assistant adds hypotheses, and
@@ -81,7 +92,9 @@ octopus investigate reveal ip-01
 
 One HTML file, with no scripts and no external assets, in
 `~/.config/octopus/investigations/`, outside any repository. It opens with the
-verdict and the accounts to check first, then the evidence, the timeline and the
+verdict, the accounts to check first and the sign-ups that a reported client
+made. Then comes what each reported client did: what it changed, read or was
+refused, when it got in and which other addresses it used. After that, the evidence, the timeline and the
 gaps in the data.
 
 ## Limits you can tune
@@ -96,6 +109,11 @@ investigate:
   window_minutes: 5
   app_failed_logins: 30     # all clients together
   app_missing_routes: 30
+  app_registrations: 30
+  slow_window_hours: 24
+  slow_accounts: 10         # accounts one address fails to enter in that time
+  limit_evasion: 2          # fresh addresses that take over a limited call
+  account_new_routes: 3     # routes new for an account, with --baseline
   routes:
     "/api/status": 300
 ```
@@ -105,9 +123,14 @@ week before.
 
 ## What it cannot see
 
-A single exploit, or a leaked credential used for a few calls, looks like normal
-traffic in application logs. Those need a WAF, endpoint protection and cloud
-audit logs. It also works after the fact: it neither blocks nor alerts.
+The report lists every kind of attack it looked for, and which ones these logs
+cannot show. Without addresses, for example, it cannot tell that an attacker
+changed address. Fix the export and run it again before trusting the silence.
+
+A single exploit looks like normal traffic in application logs. It needs a WAF,
+endpoint protection and cloud audit logs. A leaked credential used for a few calls
+shows only with `--baseline`, when the account also appears in the normal period.
+It then points to the account, and its owner has to confirm. The tool also works after the fact: it neither blocks nor alerts.
 
 ## Where it sits
 
