@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.106.0] - 2026-12-27
+
+✨ **`octopus investigate` reads the evidence you already have.** CSV and Excel (`.xlsx`) tables now work, and so does any export compressed with gzip. The separator, the encoding and the header are found by themselves, with column names in English, Portuguese or Spanish. What a file leaves open is asked for, never guessed: `--date-order` when `03/02` could be February or March, `--timezone` when the times do not say their zone, `--logins` when every row is a login, and `--map` for a column with a name of its own. Totals and rows that do not fit the header are reported as gaps. (#263)
+
+✨ **An internal report shows who is behind the calls.** `octopus investigate render --with-addresses` writes a second, confidential report with the real address, country, network, times and number of calls of each client reported. Country and network come from the log, or from MaxMind DB files such as GeoLite2 or DB-IP that you keep in `~/.config/octopus/geo/`. No address is sent anywhere. The shareable report keeps its pseudonyms and gains the country only, and a place never changes the verdict. (#262)
+
+**Upgrade note:** run `octopus update`. Investigations made with v1.105.0 need to be run again to show addresses.
+
 ## [1.105.0] - 2026-12-27
 
 ✨ **`octopus investigate` answers "was this an attack?".** It reads logs exported from Loki, Axiom or Datadog, plus JSON lines, logfmt and access logs from any proxy, CDN or hosting platform. It groups the calls by client and gives one of three verdicts: likely attack, inconclusive or likely legitimate. Each comes with the evidence for and against, in one self-contained HTML report. Counting and verdict use no AI: the assistant sees pseudonyms and masked values, and can only add hypotheses that cite the evidence. The new `attack-diagnosis` skill and slash command ship in the `tech-lead` bundle. (#255)
