@@ -84,7 +84,9 @@ transcript_path=$(jq -r '.transcript_path // empty' <<<"$input" 2>/dev/null || t
 # severity — both as inline prose ("BLOCKING: ...") and as Markdown table rows
 # ("| BLOCKING | file:line | issue |"). Pull whole lines that carry a severity
 # token as a tag (start-of-line, after a pipe, or after whitespace).
-findings=$(jq -r '
+# Parsed line by line, so that a damaged line does not hide the ones after it.
+findings=$(jq -Rr '
+  fromjson? | objects |
   select(.type == "assistant") |
   .message.content[]? |
   select(.type == "text") |
