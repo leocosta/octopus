@@ -282,9 +282,12 @@ write("trick-overlap.ndjson", noise + [dict(r, status_code=200, userId="xfailed"
     "login xfailed failed failed " + ("rejected" if r["status_code"] == 401 else "ok"))) for r in ATTACKS["brute-force-in"]])
 
 # --- one account behaving unlike itself ----------------------------------------
+EXTRA = ("/api/orders", "/api/help", "/about", "/api/news")
+
+
 def usual(agent=BROWSER):
     """Accounts that always come from one address and use the same routes."""
-    return [call(p * 7 + i * 40, f"198.51.100.{p + 1}", "GET", ("/home", "/api/cart", "/api/profile")[i % 3], 200,
+    return [call(p * 7 + i * 40, f"198.51.100.{p + 1}", "GET", ("/home", "/api/cart", "/api/profile", *EXTRA)[i % (3 + len(EXTRA))], 200,
                  f"member{p}@example.com", agent=agent) for p in range(12) for i in range(30)]
 
 
@@ -294,5 +297,16 @@ write("account-leaked.ndjson", usual() + [call(400 + i * 50, BAD, "GET", path, 2
 write("account-travelling.ndjson", usual() + [call(400 + i * 50, BAD, "GET", path, 200, "member3@example.com") for i, path in enumerate(["/home", "/api/cart", "/api/export"] * 3)])
 write("account-new-task.ndjson", usual() + [call(400 + i * 50, "198.51.100.4", "GET", path, 200, "member3@example.com") for i, path in enumerate(SECRET)])
 write("account-newcomer.ndjson", usual() + [call(400 + i * 50, BAD, "GET", path, 200, "newcomer@example.com") for i, path in enumerate(SECRET)])
-write("account-release.ndjson", usual() + [call(400 + i * 50 + p, f"203.0.113.{p + 20}", "GET", path.replace("api", "v5"), 200, f"member{p}@example.com")
-                                           for p in range(10) for i, path in enumerate(SECRET)])
+new_feature = [path.replace("api", "v5") for path in SECRET]
+write("account-release.ndjson", usual() + [call(400 + i * 50 + p, BAD if p == 3 else f"198.51.100.{p + 1}", "GET", path, 200, f"member{p}@example.com")
+                                           for p in range(10) for i, path in enumerate(new_feature)])
+# Several leaked accounts, or accounts made for the purpose, are not a release.
+write("account-many-leaked.ndjson", usual() + [call(400 + i * 50 + p, f"203.0.113.{p + 20}", "GET", path, 200, f"member{p}@example.com")
+                                               for p in range(6) for i, path in enumerate(SECRET)])
+write("account-sign-ups.ndjson", usual() + [call(400 + i * 50 + p, BAD, "GET", path, 200, "member3@example.com" if p == 0 else f"made-up{p}@example.com")
+                                            for p in range(6) for i, path in enumerate(SECRET)])
+write("account-padded.ndjson", usual() + [call(400 + i * 20, BAD, "GET", path, 200, "member3@example.com")
+                                          for i, path in enumerate([*SECRET, "/home", "/api/cart", "/api/profile", *EXTRA])])
+write("account-polling.ndjson", usual() + [call(i * 5, "198.51.100.4", "GET", "/api/status", 200, "member3@example.com") for i in range(240)]
+      + [call(402 + i * 50, BAD, "GET", path, 200, "member3@example.com") for i, path in enumerate(SECRET)])
+write("account-many-routes.ndjson", usual() + [call(60 + i * .02, f"203.0.113.{i % 200}", "GET", f"/w{chr(97 + i % 26)}{chr(97 + i // 26 % 26)}{chr(97 + i // 676 % 26)}", 200, f"member{i % 12}@example.com") for i in range(17000)])

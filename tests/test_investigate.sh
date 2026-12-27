@@ -148,6 +148,14 @@ check "an account on a trip is not reported"            not_changed travelling
 check "a new task from the usual address is not"        not_changed new-task
 check "an account without a history is not"             not_changed newcomer
 check "routes many accounts start using are a release"  not_changed release
+check "several leaked accounts are not taken for a release"  changed many-leaked
+check "nor are accounts made for the purpose"                changed sign-ups
+check "usual routes do not cancel the new ones"              changed padded
+check "regular polling does not excuse the account"          changed polling
+check "and the verdict stays open"              test "$(verdict)" = "inconclusive"
+check "with the account as the reason"          contains "owner" "$(field 'f["reason"]')"
+t_many_routes() { local start=$SECONDS; changed many-routes && (( SECONDS - start < 12 )); }
+check "many routes do not stall the comparison"  t_many_routes
 run "$LOGS/account-leaked.ndjson"
 check "without a normal period nothing is compared"     lacks "account-change" echo "$OUTPUT"
 

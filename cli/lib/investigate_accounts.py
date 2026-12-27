@@ -1,10 +1,11 @@
 """Accounts that stop behaving like themselves: a leaked credential makes few
 calls, all of them allowed, so only the account's own history can show it."""
 
+import investigate_events as ev
+
 NAME = "account-change"
 MIN_HISTORY = 20             # calls in the normal period needed to know an account
-RELEASE = 3                  # other accounts that make a new route a new feature
-MAX_REPORTED = 10
+RELEASE = 3                  # more accounts than this, each from its usual address, make a route a new feature
 
 HISTORY = """
 CREATE TEMP TABLE known(user TEXT PRIMARY KEY);
@@ -17,6 +18,8 @@ ELSEWHERE = (f"period=0 AND {CALLS} AND user IN (SELECT user FROM known)"
              " AND NOT EXISTS(SELECT 1 FROM usual_ip u WHERE u.user=events.user AND u.ip=events.ip)")
 IS_NEW = ("NOT EXISTS(SELECT 1 FROM usual_route r WHERE r.user=events.user AND r.method=events.method"
           " AND r.route=events.route)")
+UNUSUAL = (f"{ELSEWHERE} AND {IS_NEW}"
+           " AND NOT EXISTS(SELECT 1 FROM released n WHERE n.method=events.method AND n.route=events.route)")
 
 
 def find_changes(db, limit, counter):
@@ -28,33 +31,18 @@ def find_changes(db, limit, counter):
     for table, columns in (("usual_ip", "user, ip"), ("usual_route", "user, method, route"), ("usual_agent", "user, agent")):
         db.execute(f"INSERT OR IGNORE INTO {table} SELECT DISTINCT {columns} FROM events WHERE period=1 AND {CALLS}")
 
-    accounts = {}
-    for row in db.execute(f"SELECT user, method, route, {IS_NEW} is_new FROM events WHERE {ELSEWHERE}"
-                          " GROUP BY user, method, route").fetchall():
-        used, new = accounts.setdefault(row["user"], (set(), set()))
-        used.add((row["method"], row["route"]))
-        if row["is_new"]:
-            new.add((row["method"], row["route"]))
-    released = _released(db, {call for _, new in accounts.values() for call in new})
+    db.execute(f"CREATE TEMP TABLE released AS SELECT method, route FROM events WHERE period=0 AND {CALLS} AND outcome=?"
+               f" AND EXISTS(SELECT 1 FROM usual_ip u WHERE u.user=events.user AND u.ip=events.ip) AND {IS_NEW}"
+               " GROUP BY method, route HAVING COUNT(DISTINCT user)>?", (ev.SUCCESS, RELEASE))
+    db.execute("CREATE UNIQUE INDEX temp.by_release ON released(method, route)")
 
-    signals = []
-    for user, (used, new) in accounts.items():
-        new -= released
-        # A trip shows usual routes from a new address; look for the opposite.
-        if len(new) >= limit and len(new) >= 0.5 * len(used):
-            signals.append(_signal(db, user, len(new), limit, counter))
-    return sorted(signals, key=lambda s: -s["size"])[:MAX_REPORTED]
-
-
-def _released(db, calls):
-    """Routes that several accounts started to use: a new feature, not an intruder."""
-    return {(method, route) for method, route in calls if db.execute(
-        f"SELECT COUNT(DISTINCT user) FROM events WHERE period=0 AND method=? AND route=? AND {CALLS} AND {IS_NEW}",
-        (method, route)).fetchone()[0] > RELEASE}
+    found = db.execute(f"SELECT user, COUNT(DISTINCT method || ' ' || route) n FROM events WHERE {UNUSUAL}"
+                       " GROUP BY user HAVING n>=? ORDER BY n DESC, user", (limit,)).fetchall()
+    return [_signal(db, row["user"], row["n"], limit, counter) for row in found]
 
 
 def _signal(db, user, size, limit, counter):
-    cond, args = f"user=? AND {ELSEWHERE} AND {IS_NEW}", [user]
+    cond, args = f"user=? AND {UNUSUAL}", [user]
     rows = db.execute(f"SELECT ts, outcome, agent FROM events WHERE {cond} ORDER BY ts", args).fetchall()
     usual = {r[0] for r in db.execute("SELECT agent FROM usual_agent WHERE user=?", (user,))}
     return {

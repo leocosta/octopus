@@ -557,7 +557,7 @@ def judge(case, capped):
     if clear or (entered and any(s["seen"] for s in volume if s not in explained)):
         strength = "low" if capped else "high" if entered or len({t for s in clear for t in s["seen"]}) > 1 else "medium"
         return ATTACK, strength, "Unusual volume and " + "; ".join(sorted(seen)) + "."
-    if volume and len(explained) == len(volume) and not entered:
+    if volume and len(explained) == len(volume) == len(signals):
         return LEGITIMATE, "medium", explained[0]["patterns"][0]["detail"]
     if entered and not volume:
         return INCONCLUSIVE, "low", "A login worked after several failures. The account's owner can say if it was them."
@@ -565,7 +565,8 @@ def judge(case, capped):
         only = signals[0]
         return INCONCLUSIVE, "low", f"{LABELS[only['type']]}. {only['patterns'][0]['detail']}"
     if weakened:
-        detail = next(p for s in weakened for p in s["patterns"])
+        open_ones = [s for s in signals if s["patterns"] and s not in explained]   # what still needs an answer
+        detail = (open_ones or weakened)[0]["patterns"][0]
         return INCONCLUSIVE, "low", f"{detail['title']} is a possible explanation. {detail['detail']}"
     return INCONCLUSIVE, "low", "Unusual volume alone does not tell an attack from a busy client."
 
