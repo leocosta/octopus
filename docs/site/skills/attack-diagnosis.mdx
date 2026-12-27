@@ -11,7 +11,7 @@ by client over time and tells you which one the evidence supports.
 
 ## How to use it
 
-Export the period from Loki, Axiom or Datadog, then:
+Export the period from Loki, Axiom, Datadog or anything that keeps request logs, then:
 
 ```
 /octopus:attack-diagnosis loki.jsonl "login errors jumped around 14:00"
@@ -23,7 +23,8 @@ Or without an assistant:
 octopus investigate run loki.jsonl --title "Login spike" --from 2026-01-15T14:00:00Z
 ```
 
-JSON lines, logfmt and access logs work too, and several files can be combined.
+JSON lines, logfmt and access logs work too, so a proxy, a CDN or a hosting
+platform is as good a source as the application. Several files can be combined.
 The skill has a ready export query for each tool. Octopus never connects to them
 and never asks for their credentials.
 
@@ -39,13 +40,18 @@ and never asks for their credentials.
 | `success-after-failures` | A login accepted after a run of failures |
 | `login-failure-surge` | Many addresses failing to log in at the same time |
 | `missing-route-surge` | Many addresses asking for routes that do not exist |
+| `registration-surge` | Many addresses signing up at the same time |
+| `limit-evasion` | A client that hits a rate limit, and fresh addresses that go on with the same call |
 | `known-tool` | The user agent of a known attack tool, such as ARTEX |
 | `account-change` | With a normal period to compare: a known account using routes and addresses it never used |
 
-The two surges add up all clients, which is how an attack that changes address on
+The surges add up all clients, which is how an attack that changes address on
 every call shows. The report also notes the pace of an AI agent: short bursts with
 steady pauses. That pace and a tool's name support an attack, but never decide
 the verdict alone.
+
+It also notes a client that keeps changing its user agent while its calls are
+refused, and calls that carry an injection or path traversal attempt.
 
 The client is recognised by user or customer id, session, IP address or user
 agent, whatever the field is called. The report shows which field was used, and
@@ -60,6 +66,9 @@ agent, whatever the field is called. The report shows which field was used, and
   interval, a retry after a server error, an office signing in with success. It
   also needs logs without gaps.
 - **Inconclusive** — anything else. The report says why and what is missing.
+
+Every public address is scanned all day. Clients whose scan found nothing are
+grouped at the end, so that they do not hide the attack that reached something.
 
 Volume alone is never called an attack, and silence is never called proof: a
 slow attack stays below every limit. One client failing on one account is
@@ -82,7 +91,8 @@ octopus investigate reveal ip-01
 
 One HTML file, with no scripts and no external assets, in
 `~/.config/octopus/investigations/`, outside any repository. It opens with the
-verdict and the accounts to check first, then the evidence, the timeline and the
+verdict, the accounts to check first and the sign-ups that a reported client
+made, then the evidence, the timeline and the
 gaps in the data.
 
 ## Limits you can tune
@@ -97,6 +107,8 @@ investigate:
   window_minutes: 5
   app_failed_logins: 30     # all clients together
   app_missing_routes: 30
+  app_registrations: 30
+  limit_evasion: 2          # fresh addresses that take over a limited call
   account_new_routes: 3     # routes new for an account, with --baseline
   routes:
     "/api/status": 300

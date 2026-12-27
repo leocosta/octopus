@@ -233,10 +233,17 @@ def render_investigation(findings, hypotheses):
         body.append(section("Check first", bullets(
             [f"{', '.join(c['accounts'][:20])}: login accepted after a run of failures ({c['evidence']})"
              + (f", and {len(c['accounts']) - 20} more" if len(c["accounts"]) > 20 else "") for c in f["check_first"]]), True))
+    if f.get("registrations"):
+        body.append(section("Accounts that may be the attacker's", bullets(
+            [f"{r['time']}: sign-up accepted from {r['client']} ({r['route']})" for r in f["registrations"]]), True))
     if f["clients"]:
-        body.append(section("Clients", table(["Client", "Verdict", "Confidence", "Why", "Evidence"], [
-            (c["client"], c["verdict"], c["confidence"], " ".join(filter(None, [c["reason"], c["capped"]])),
-             ", ".join(c["evidence"])) for c in f["clients"]])))
+        def rows(background):
+            return table(["Client", "Verdict", "Confidence", "Why", "Evidence"], [
+                (c["client"], c["verdict"], c["confidence"], " ".join(filter(None, [c["reason"], c["capped"]])),
+                 ", ".join(c["evidence"])) for c in f["clients"] if c.get("background", False) == background])
+        scans = f.get("scans", 0)
+        body.append(section("Clients", (rows(False) if len(f["clients"]) > scans else "") + (
+            f"<details><summary>{scans} scans that found nothing</summary>{rows(True)}</details>" if scans else "")))
     omitted = f'<p class="muted">{f["omitted"]} weaker signals are not listed.</p>' if f["omitted"] else ""
     body.append(section("Evidence", "".join(evidence_block(e) for e in f["evidence"]) + omitted
                         or '<p class="empty">No signal found in the period.</p>'))

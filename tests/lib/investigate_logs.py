@@ -338,3 +338,46 @@ for name, calls in {
     write(f"not-a-login-{name}.ndjson", after_failures(*calls))
 write("sign-up-errors.ndjson", noise + [call(60 + i * 5, BAD, "POST", "/auth/register", 400) for i in range(12)]
       + [call(150, BAD, "POST", "/auth/token", 200)])
+
+# --- origins that belong together, and what tells a scan from an attack --------
+TOOL = "acme-client/2.1"
+FRESH = [f"192.0.2.{i}" for i in range(10, 16)]
+
+
+def moves_on(path, ok=201, agent=TOOL):
+    """One address is limited; fresh ones finish the same call."""
+    return ([call(100 + i, BAD, "POST", path, 429, agent=agent) for i in range(4)]
+            + [call(130 + i * 60, a, "POST", path, ok, agent=agent) for i, a in enumerate(FRESH[:3])])
+
+
+scan = [call(200 + i * .5, BAD, "GET", f"/panel/{chr(97 + i % 26)}{chr(97 + i // 26)}x", 404 if i % 3 else 403, agent=TOOL) for i in range(80)]
+write("evade-shop.ndjson", noise + scan + moves_on("/store/sign-up"))
+write("evade-saas.ndjson", noise + scan + moves_on("/v1/coupons/redeem", 200))
+write("evade-webhook-pool.ndjson", noise + moves_on("/hooks/payment", 200))          # a sender with several addresses
+write("evade-browser.ndjson", noise + [call(100 + i, BAD, "POST", "/search", 429) for i in range(4)]
+      + [call(120 + i * 9, a, "POST", "/search", 200) for i, a in enumerate(FRESH)])  # everybody uses this browser
+
+junk = ["/.env", "/.git/config", "/wp-login.php", "/phpinfo.php", "/cgi-bin/x", "/server-status"]
+sweeps = [call(300 + n * 40 + i * .2, f"203.0.113.{40 + n}", "GET", junk[i] if i < 6 else f"/old/{chr(97 + i % 26)}{chr(97 + i // 26)}{n}", 404,
+               agent=f"sweep/{n}") for n in range(9) for i in range(45)]
+write("sweeps-only.ndjson", noise + sweeps)
+write("sweeps-and-attack.ndjson", noise + sweeps + ATTACKS["enumeration"])
+
+many_agents = [f"Mozilla/5.0 (Device {i}) Browser/{i}.0" for i in range(25)]
+write("agents-rotating.ndjson", noise + [{**r, "user_agent": many_agents[i % 25]} for i, r in enumerate(scan)])
+write("agents-office.ndjson", noise + [call(60 + i * .5, BAD, "GET", f"/reports/{chr(97 + i % 26)}{chr(97 + i // 26)}", 200, agent=many_agents[i % 25]) for i in range(60)])
+write("inject.ndjson", noise + scan + [call(210 + i, BAD, "GET", p, 404) for i, p in enumerate(
+    ["/item?q=%27%20OR%20%271%27=%271", "/files/..%2f..%2fetc%2fpasswd", "/find?q=1%20UNION%20SELECT%20name", "/x?y=%24%7Bjndi:ldap://z%7D"])])
+write("inject-names.ndjson", noise + scan + [call(210 + i, BAD, "GET", p, 200) for i, p in enumerate(
+    ["/find?q=O%27Reilly%20or%20Smith", "/find?q=union%20members", "/find?q=select%20a%20plan", "/find?q=a..b"])])
+
+
+def joins(alone):
+    rows = [call(60 + i, f"192.0.2.{100 + i}", "POST", "/users/signup", 201, agent=many_agents[i % 25]) for i in range(150)]
+    return rows if alone else rows + [call(50 + i, f"192.0.2.{100 + i}", "GET", "/welcome", 200) for i in range(150)]
+
+
+write("joins-alone.ndjson", noise + joins(True))
+write("joins-campaign.ndjson", noise + joins(False))
+write("joins-usual.ndjson", noise + [r for i, r in enumerate(joins(False)) if i % 15 == 0]
+      + [call(70 + i, f"192.0.2.{200 + i}", "POST", "/users/signup", 201) for i in range(5)])

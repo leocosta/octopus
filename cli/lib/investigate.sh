@@ -22,7 +22,7 @@ IV_USAGE='usage: octopus investigate run <file>... [--from <time>] [--to <time>]
        octopus investigate render [--id <id>]
        octopus investigate reveal <pseudonym> [--id <id>]
        octopus investigate list
-Reads exports from Loki, Axiom or Datadog, JSON lines, logfmt or access logs.'
+Reads exports from Loki, Axiom or Datadog, and JSON lines, logfmt or access logs from anywhere.'
 
 iv_usage() { echo "$IV_USAGE" >&2; }
 

@@ -6,7 +6,7 @@ import re
 import investigate_events as ev
 
 EVERYONE = ("app", "all")
-LOGINS, ROUTES = "login-failure-surge", "missing-route-surge"
+LOGINS, ROUTES, SIGNUPS = "login-failure-surge", "missing-route-surge", "registration-surge"
 MIN_ADDRESSES = 10
 MIN_SAMPLE = 20              # accounts or addresses needed to describe how they behave
 TYPICAL = 0.8
@@ -46,6 +46,8 @@ def set_suspects(db, clients, period=0):
 
 def calls_of(name, period=0):
     """SQL condition and values for the calls a surge is made of."""
+    if name == SIGNUPS:
+        return "signup=1 AND ip IS NOT NULL AND period=? AND outcome=?", [period, ev.SUCCESS]
     outcomes = sorted(ev.LOGIN_FAILED) if name == LOGINS else [ev.NOT_FOUND, ev.FORBIDDEN]
     cond = f"is_auth=? AND route IS NOT NULL AND ip IS NOT NULL AND period=? AND outcome IN ({','.join('?' * len(outcomes))})"
     cond += "".join(f" AND NOT EXISTS(SELECT 1 FROM suspects WHERE period={int(period)} AND kind='{k}' AND value=events.{k})"
@@ -53,7 +55,7 @@ def calls_of(name, period=0):
     return cond, [int(name == LOGINS), period, *outcomes]
 
 
-def surge(db, name, make_window, period=0):
+def surge(db, name, make_window, period=0, min_addresses=MIN_ADDRESSES):
     """(busiest window, its addresses): failed logins, or distinct routes that do
     not exist. No window when too few addresses take part."""
     cond, args = calls_of(name, period)
@@ -64,12 +66,13 @@ def surge(db, name, make_window, period=0):
         return None, 0
     addresses = db.execute(f"SELECT COUNT(DISTINCT ip) FROM events WHERE {cond} AND ts BETWEEN ? AND ?",
                            [*args, window.peak["from"], window.peak["to"]]).fetchone()[0]
-    return (window, addresses) if addresses >= MIN_ADDRESSES else (None, 0)
+    return (window, addresses) if addresses >= min_addresses else (None, 0)
 
 
 def find_surges(db, limits, make_window):
     signals = []
-    for name, limit in ((LOGINS, limits["app_failed_logins"]), (ROUTES, limits["app_missing_routes"])):
+    for name, limit in ((LOGINS, limits["app_failed_logins"]), (ROUTES, limits["app_missing_routes"]),
+                        (SIGNUPS, limits["app_registrations"])):
         window, addresses = surge(db, name, make_window)
         if not window or window.peak["size"] < limit:
             continue
@@ -91,7 +94,9 @@ def interpret_surge(db, signal, usual, ratio):
 
     cond, args = calls_of(signal["type"])
     cond, args = f"{cond} AND ts BETWEEN ? AND ?", [*args, signal["from"], signal["to"]]
-    (_login_facts if signal["type"] == LOGINS else _route_facts)(db, signal, cond, args, seen, note)
+    {LOGINS: _login_facts, ROUTES: _route_facts, SIGNUPS: _signup_facts}[signal["type"]](db, signal, cond, args, seen, note)
+    if usual and signal["type"] == SIGNUPS and signal["size"] >= ratio * usual and seen:
+        patterns.clear()                          # above the usual, and not how people arrive
     if usual:
         if signal["size"] >= ratio * usual:
             seen.append(f"{signal['size'] / usual:.0f} times the busiest moment of the normal period")
@@ -116,6 +121,15 @@ def _login_facts(db, signal, cond, args, seen, note):
         [ev.SUCCESS, signal["from"], signal["to"], *args]).fetchone()[0]
     if others < 5:
         note("weakens", "Login outage", "Hardly anyone else signed in during those minutes, so a login outage looks the same.")
+
+
+def _signup_facts(db, signal, cond, args, seen, note):
+    only = db.execute(
+        "SELECT AVG(alone) FROM (SELECT MIN(signup) alone FROM events WHERE period=0 AND method<>'OPTIONS'"
+        f" AND ip IN (SELECT ip FROM events WHERE {cond}) GROUP BY ip)", args).fetchone()[0]
+    if only >= TYPICAL:
+        seen.append(f"{only:.0%} of these addresses signed up and did nothing else")
+    note("weakens", "Campaign", "A launch or an invitation to many people looks the same. Compare with a normal period.")
 
 
 def _route_facts(db, signal, cond, args, seen, note):

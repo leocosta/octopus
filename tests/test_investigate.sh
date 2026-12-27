@@ -71,6 +71,41 @@ run "$LOGS/serilog.jsonl"
 check "compact Serilog events are read"         test "$(field 'f["period"]["events"]')" -gt 100
 check "events without a client are a gap"       contains "name no client" "$OUTPUT"
 
+# --- origins that belong together ------------------------------------------------
+for name in evade-shop evade-saas; do
+  run "$LOGS/$name.ndjson"
+  check "$name: a limited client that moves to fresh addresses is linked" contains "|limit-evasion|ip-01|3 addresses" "$OUTPUT"
+  check "$name: with a scan it is an attack, with high confidence" contains "verdict|likely attack|high" "$OUTPUT"
+done
+run "$LOGS/evade-shop.ndjson"
+check "sign-ups made by an attacker are listed"     test "$(grep -c '^registration|' <<<"$OUTPUT")" = 3
+check "and open the report"                         contains "sign-up accepted" "$(cat "$LAST/report.html")"
+run "$LOGS/evade-webhook-pool.ndjson"
+check "a sender with several addresses is not an attack" test "$(verdict)" = inconclusive
+run "$LOGS/evade-browser.ndjson"
+check "a browser that everybody uses links nobody"  lacks "limit-evasion" echo "$OUTPUT"
+
+run "$LOGS/sweeps-and-attack.ndjson"
+check "scans that found nothing come after the attack" test "$(field 'f["clients"][0]["background"], [e["signal"] for e in f["evidence"]][0]')" = "(False, 'enumeration')"
+check "and are counted together"                    contains "scans|9|" "$OUTPUT"
+check "a few of them are enough as evidence"        test "$(field 'len([e for e in f["evidence"] if e["signal"]=="resource-burst"])')" = 5
+run "$LOGS/sweeps-only.ndjson"
+check "alone, they are called what they are"        contains "found nothing" "$(field 'f["reason"]')"
+
+observed() { run "$LOGS/$1.ndjson"; field 'str([o for e in f["evidence"] for o in e["observations"]])'; }
+check "changing user agent is an observation"       has "25 different user agents" observed agents-rotating
+check "an office with many browsers is not"         lacks "user agents" observed agents-office
+check "injection attempts are an observation"       has "4 calls carry an injection" observed inject
+check "ordinary words are not"                      lacks "injection" observed inject-names
+
+run "$LOGS/joins-campaign.ndjson"
+check "many sign-ups alone could be a campaign"     test "$(verdict)" = inconclusive
+check "and are reported"                            contains "|registration-surge|all clients|" "$OUTPUT"
+run "$LOGS/joins-campaign.ndjson" --baseline "$LOGS/joins-usual.ndjson"
+check "a campaign above the usual stays open"       test "$(verdict)" = inconclusive
+run "$LOGS/joins-alone.ndjson" --baseline "$LOGS/joins-usual.ndjson"
+check "above the usual, from addresses that only sign up, it is an attack" test "$(verdict)" = "likely attack"
+
 # --- who made the call -------------------------------------------------------
 run "$LOGS/proxy.ndjson"
 check "a proxy address caps the confidence"     test "$(field 'f["confidence"]')" = low

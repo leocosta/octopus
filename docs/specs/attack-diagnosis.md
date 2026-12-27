@@ -144,6 +144,8 @@ A client is evaluated on each identity it has, in a sliding window.
 | `login-failure-surge` | All clients together: failed logins from 10 or more addresses | 30 in 5 min |
 | `missing-route-surge` | All clients together: distinct routes that do not exist, from 10 or more addresses | 30 in 5 min |
 | `known-tool` | User agent published for an attack tool | 1 call |
+| `registration-surge` | All clients together: sign-ups accepted, from 10 or more addresses. An attack only when above the baseline and from addresses that do nothing else | 30 in 5 min |
+| `limit-evasion` | Calls limited on one address and taken over within 15 min by addresses with at most 3 calls, all sharing a user agent that few others have | 2 addresses |
 | `account-change` | With a baseline: a known account, routes new for it, from an address new for it | 3 routes |
 
 The two surges leave out clients already reported on their own. They need a second
@@ -293,6 +295,10 @@ Additive. The existing `status-page` modes keep their output.
 ## Changelog
 
 - **2026-12-26** — Initial draft, approved
+- **2026-12-27** — Added `registration-surge`, `limit-evasion`, the list of
+  sign-ups and the grouping of scans that found nothing. Every rule compares with
+  the traffic of the same logs, never with one product: route names, limits and
+  fields that are particular to an application belong in `--map` and `.octopus.yml`.
 - **2026-12-26** — Added `account-change`, for leaked credentials
 - **2026-12-26** — Skill renamed from `log-investigation` to `attack-diagnosis`;
   added the two surges, known tools and the pace of an agent
