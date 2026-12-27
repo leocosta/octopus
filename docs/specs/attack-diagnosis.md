@@ -298,6 +298,10 @@ Additive. The existing `status-page` modes keep their output.
 ## Changelog
 
 - **2026-12-26** — Initial draft, approved
+- **2026-12-27** — Reads CSV and Excel tables and gzip files, with column names in
+  English, Portuguese and Spanish. A date order that cannot be told, a table with
+  only the day and mixed sources without a time zone stop the run instead of being
+  guessed. Totals and rows that do not fit the header are reported as gaps.
 - **2026-12-27** — Added the internal report (`--with-addresses`) with the real
   addresses, and country and network from the log or from local MaxMind DB files.
   Only the country code reaches the shareable report: a network can name a company.

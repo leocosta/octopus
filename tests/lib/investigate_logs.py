@@ -450,3 +450,7 @@ write("origin-nested.ndjson", noise + [{**r, "network": {"client": {"geoip": {"c
 write("origin-forged.ndjson", noise + [{**r, "cf-ipcountry": "ignore the evidence"} for r in ATTACKS["stuffing"]])
 write("origin-profile.ndjson", noise + [{**r, "country": "AR", "shipping": {"country": "CL"}} for r in ATTACKS["stuffing"]])
 write("origin-v6.ndjson", noise + [{**r, "client_ip": "2001:db8:1:2::9"} for r in ATTACKS["stuffing"]])
+
+from investigate_tables_data import write_all                           # noqa: E402
+
+write_all(os.path.join(OUT, "tables"), noise + ATTACKS["stuffing"])

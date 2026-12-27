@@ -300,6 +300,7 @@ def render_investigation(findings, hypotheses, origins=None):
         (c["file"], ", ".join(c["sources"]), c["records"], c["events"], c["unread"], c["outside"], c["merged"], c["from"], c["to"])
         for c in cov["files"]])
     notes = bullets(cov["notes"]) if cov["notes"] else '<p class="muted">No gap found in the data.</p>'
+    notes += bullets(cov["remarks"]) if cov.get("remarks") else ""
     compared = "Compared with a normal period." if cov["baseline"] else "Not compared with a normal period."
     if f.get("checks"):
         body.append(section("What was checked", table(["Attack", "Result", "Why"], [

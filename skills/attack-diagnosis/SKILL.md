@@ -1,7 +1,7 @@
 ---
 name: attack-diagnosis
 description: >
-  Diagnose from exported logs (Loki, Axiom, Datadog) whether a behaviour was an
+  Diagnose from exported logs (Loki, Axiom, Datadog, CSV, Excel) whether a behaviour was an
   attack: runs octopus investigate, adds hypotheses that cite its evidence.
 triggers:
   keywords: ["investigate logs", "was this an attack", "suspicious traffic", "brute force", "credential stuffing", "enumeration", "attack diagnosis"]
@@ -53,6 +53,12 @@ curl -s "https://api.$DD_SITE/api/v2/logs/events/search" -H "Content-Type: appli
   -d '{"filter":{"query":"service:shop","from":"2026-01-15T14:00:00Z","to":"2026-01-15T15:00:00Z"},"page":{"limit":5000}}' \
   >> datadog.ndjson; echo >> datadog.ndjson
 ```
+
+**CSV or Excel** — one row per call, with its time. When the command asks for
+something, ask the user and pass it on: `--map time=<column>` (any column),
+`--date-order dmy|mdy`, `--timezone <zone>`, or `--logins` when every row is a
+login. Never pick a date order or a zone yourself: a wrong one moves the attack to
+another day. Do not open the table to find out; ask for the header row only.
 
 **Anything else** — a reverse proxy, a CDN, a load balancer or a hosting platform
 often records the address and user agent that the application does not. Export

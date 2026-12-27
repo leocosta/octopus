@@ -23,10 +23,27 @@ Or without an assistant:
 octopus investigate run loki.jsonl --title "Login spike" --from 2026-01-15T14:00:00Z
 ```
 
-JSON lines, logfmt and access logs work too, so a proxy, a CDN or a hosting
+CSV, Excel (`.xlsx`), JSON lines, logfmt and access logs work too, so a proxy, a CDN or a hosting
 platform is as good a source as the application. Several files can be combined.
 The skill has a ready export query for each tool. Octopus never connects to them
 and never asks for their credentials.
+
+### Tables: CSV and Excel
+
+The table needs one row per call, with a column for the time. The separator, the
+encoding and the header are found by themselves, column names can be in English,
+Portuguese or Spanish, and a file can be compressed with gzip. What the file
+leaves open, you say:
+
+| Option | When |
+|---|---|
+| `--map ip="Origin"` | A column has a name of its own. Also `time`, `user`, `route`, `method`, `status`, `action`, `agent` and `session` |
+| `--date-order dmy` | `03/02/2026` can be February or March. Use `mdy` when the month comes first |
+| `--timezone America/Sao_Paulo` | The times do not say their zone. `-03:00` works too |
+| `--logins` | Every row is a login, and no column says so |
+
+A table of totals, such as attempts per address, does not show when each call was
+made. Export the calls themselves.
 
 ## What it looks for
 

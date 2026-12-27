@@ -15,6 +15,8 @@ import ipaddress
 import json
 import re
 import sqlite3
+import sys
+import unicodedata
 from urllib.parse import parse_qsl, unquote_plus, urlsplit
 
 MAX_LINE = 1_000_000
@@ -31,20 +33,24 @@ KINDS = ("user", "session", "ip", "agent")
 ALIASES = {
     "user": ["userid", "usrid", "customerid", "accountid", "memberid", "actorid", "username",
              "useremail", "usremail", "login", "principal", "sub", "uid", "user", "email",
-             "customer", "account", "clientid"],
+             "customer", "account", "clientid", "userprincipalname",
+             "usuario", "idusuario", "usuarioid", "nomeusuario", "nomedeusuario", "idcliente", "clienteid", "conta", "cuenta"],
     "session": ["sessionid", "session", "sid", "apikey", "accesstoken", "token"],
     "ip": ["cfconnectingip", "trueclientip", "clientip", "networkclientip", "xforwardedfor",
            "forwardedfor", "xrealip", "realip", "remoteip", "remoteaddr", "remoteaddress",
-           "sourceip", "srcip", "ipaddress", "clientaddress", "ip"],
-    "agent": ["useragent", "httpuseragent", "clientua", "ua"],
+           "sourceip", "srcip", "sourceipaddress", "calleripaddress", "ipaddress", "clientaddress", "userip", "ip",
+           "enderecoip", "enderecodeip", "ipcliente", "ipdocliente", "iporigem", "ipdeorigem", "direccionip"],
+    "agent": ["useragent", "httpuseragent", "useragentoriginal", "clientua", "ua", "agentedousuario", "agentedeusuario", "navegador"],
     "route": ["requesturi", "requestpath", "urlpath", "httptarget", "path", "uri", "url",
-              "httproute", "route", "endpoint"],
-    "method": ["httpmethod", "requestmethod", "method", "verb"],
-    "status": ["httpstatuscode", "statuscode", "httpstatus", "responsestatus", "status", "code"],
-    "action": ["eventname", "event", "action", "operation", "evtname"],
+              "httproute", "route", "endpoint", "caminho", "rota", "ruta"],
+    "method": ["httpmethod", "requestmethod", "method", "verb", "metodo", "metodohttp"],
+    "status": ["httpstatuscode", "statuscode", "httpstatus", "responsestatus", "status", "code",
+               "codigohttp", "statushttp", "codigodestatus", "codigoderesposta"],
+    "action": ["eventname", "event", "action", "operation", "evtname", "eventtype", "activity",
+               "evento", "tipodeevento", "tipoevento", "acao", "operacao", "atividade", "accion"],
     "trace": ["requestid", "xrequestid", "traceid", "correlationid"],
     "time": ["time", "timestamp", "ts", "datetime", "date", "eventtime", "t"],
-    "text": ["message", "msg", "line", "log", "body"],
+    "text": ["message", "msg", "line", "log", "body", "mensagem", "descricao", "mensaje", "descripcion"],
     "request": ["request"],
 }
 # What a proxy or a log platform says about the client's address. Only names that
@@ -73,12 +79,13 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9.\-]{1,190}\.[A-Za-z]{2,2
 IPV4 = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w.])")
 AUTH = re.compile(
     r"(?:^|[/_.\-\s:])(log[-_ ]?in|sign[-_ ]?in|logon|auth|authenticat(?:e|ed|ion)|oauth2?|token|"
-    r"otp|mfa|2fa|passw(?:or)?d|sessions?)(?:$|[/_.\-\s:?])", re.I)
+    r"otp|mfa|2fa|passw(?:or)?d|sessions?|autentica[cç][aã]o|autenticaci[oó]n|senha|contrase[nñ]a)(?:$|[/_.\-\s:?])", re.I)
 # Part of signing in, but not a login: its answer says nothing about a password.
 NOT_A_LOGIN = re.compile(
-    r"(?:^|[/_.\-\s:])(forgot\w*|recover\w*|reset\w*|regist\w*|sign[-_ ]?(?:up|out)|log[-_ ]?out|refresh\w*|revoke\w*)"
+    r"(?:^|[/_.\-\s:])(forgot\w*|recover\w*|reset\w*|regist\w*|sign[-_ ]?(?:up|out)|log[-_ ]?out|refresh\w*|revoke\w*|"
+    r"esqueci\w*|recupera\w*|redefini\w*|cadastr\w*|registr\w*)"
     r"(?:$|[/_.\-\s:?])", re.I)
-SIGN_UP = re.compile(r"(?:^|[/_.\-\s:])(register|registrations?|sign[-_ ]?up|create[-_ ]?account)(?:$|[/_.\-\s:?])", re.I)
+SIGN_UP = re.compile(r"(?:^|[/_.\-\s:])(register|registrations?|sign[-_ ]?up|create[-_ ]?account|cadastr(?:o|ar)|registr(?:o|ar))(?:$|[/_.\-\s:?])", re.I)
 # Files and panels that automated scans ask every address for, whatever runs there.
 SCANNED = re.compile(
     r"/(?:\.(?:env|git|aws|ssh|svn|hg|vscode|DS_Store|htpasswd)|wp-(?:admin|login|content|includes|json|config)|xmlrpc\.php|"
@@ -87,8 +94,10 @@ INJECTED = re.compile(
     r"\.\.[/\\]|/etc/passwd|<script\b|\bunion\s{1,5}(?:all\s{1,5})?select\b|\$\{jndi:|\b(?:sleep|benchmark)\(\d|"
     r"['\"]\s{0,5}(?:or|and)\s{1,5}['\"]?\w{1,20}['\"]?\s{0,5}(?:=|like\b)", re.I)
 RESULT_KEYS = {"result", "error", "err", "reason", "outcome", "message", "msg", "event", "action"}
-FAILED_TEXT = re.compile(r"\b(fail\w*|invalid|denied|unauthori[sz]ed|forbidden|reject\w*|refused|wrong|incorrect)\b", re.I)
-OK_TEXT = re.compile(r"\b(success\w*|succeeded|ok|granted|logged in|signed in)\b", re.I)
+FAILED_TEXT = re.compile(r"\b(fail\w*|invalid|denied|unauthori[sz]ed|forbidden|reject\w*|refused|wrong|incorrect|unsuccessful\w*|"
+                         r"falh\w*|fallid\w*|inv[aá]lid\w*|negad\w*|denegad\w*|recusad\w*|rejeitad\w*|rechazad\w*|incorret\w*|incorrect\w*|"
+                         r"sem sucesso|sin [eé]xito|insucesso|malsucedid\w*|n[aã]o (?:autori[sz]|autentic|permit)\w*)\b", re.I)
+OK_TEXT = re.compile(r"\b(success\w*|succeeded|ok|granted|logged in|signed in|sucesso|bem[- ]sucedid\w*|[eé]xito|exitos\w*)\b", re.I)
 
 UUID = re.compile(r"^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$", re.I)
 OPAQUE_ID = re.compile(r"^(?=.*\d)[A-Za-z0-9_\-.~=]{16,}$|^(?=.*\d)[0-9a-fA-F]{8,}$"
@@ -146,8 +155,9 @@ def redact(text, limit=120):
 
 # --- values -----------------------------------------------------------------
 
-def parse_time(value):
-    """Epoch seconds from an ISO, access-log or numeric (s/ms/µs/ns) timestamp."""
+def parse_time(value, zone=datetime.timezone.utc):
+    """Epoch seconds from an ISO, access-log or numeric (s/ms/µs/ns) timestamp. `zone`
+    places a time that does not say its own."""
     if isinstance(value, bool) or value is None:
         return None
     text = str(value).strip()
@@ -160,8 +170,9 @@ def parse_time(value):
     try:
         if m:
             clock = m.group(2) if m.group(2).count(":") == 2 else m.group(2) + ":00"
-            zone = (m.group(4) or "Z").replace("Z", "+0000").replace(":", "")
-            base = datetime.datetime.strptime(f"{m.group(1)} {clock} {zone}", "%Y-%m-%d %H:%M:%S %z")
+            base = datetime.datetime.strptime(f"{m.group(1)} {clock}", "%Y-%m-%d %H:%M:%S")
+            own = m.group(4) and datetime.datetime.strptime(m.group(4).replace("Z", "+0000").replace(":", ""), "%z").tzinfo
+            base = base.replace(tzinfo=own or zone)
             return base.timestamp() + float("0." + (m.group(3) or "0"))
         return datetime.datetime.strptime(text, "%d/%b/%Y:%H:%M:%S %z").timestamp()
     except ValueError:
@@ -260,7 +271,7 @@ def own_words(text, client_values=(), is_cut=False):
     cannot change how the next is read."""
     hidden = bytearray(len(text))
     for start, value_at, end, key in pairs_in(text, is_cut):
-        end = value_at if _norm(key) in RESULT_KEYS else end
+        end = value_at if norm(key) in RESULT_KEYS else end
         hidden[start:end] = b"\1" * (end - start)
     for value in client_values:
         value = str(value or "")
@@ -358,11 +369,11 @@ def unwrap(obj, notes):
     yield "json", None, None, obj
 
 
-def read_records(path, notes):
+def read_records(fh, notes):
     """Yield (line number, source, timestamp, unique id, fields); fields is None
     for a line that could not be read. One JSON value per line is streamed; a
     document spread over many lines is loaded whole."""
-    with open(path, encoding="utf-8", errors="replace") as fh:
+    with fh:
         first = next((ln for ln in fh if ln.strip()), "").strip()
         fh.seek(0)
         if first[:1] in "[{" and not _loads(first)[0]:
@@ -422,7 +433,7 @@ def flatten(obj, prefix="", out=None, depth=0):
         path = _clean(f"{prefix}{key}"[:200])
         if isinstance(value, dict) and depth < MAX_DEPTH:
             flatten(value, path + ".", out, depth + 1)
-        elif _norm(str(key)) in FORWARDED and isinstance(value, (str, list)):
+        elif norm(str(key)) in FORWARDED and isinstance(value, (str, list)):
             # Only the end counts, and a client can make the start any length.
             text = ",".join(str(v) for v in value[-10:]) if isinstance(value, list) else value
             out[path] = _clean(text[-MAX_VALUE:])
@@ -436,15 +447,18 @@ def flatten(obj, prefix="", out=None, depth=0):
 
 # --- one record → one event -------------------------------------------------
 
-def _norm(name):
+def norm(name):
+    if not name.isascii():                        # `Usuário` is `usuario`
+        name = unicodedata.normalize("NFKD", name)
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
 class Normaliser:
     """Turns records into events and counts which field provided what."""
 
-    def __init__(self, mapping=None):
-        self.mapping = {kind: _norm(field) for kind, field in (mapping or {}).items()}
+    def __init__(self, mapping=None, zone=None, date_order=None, logins=False):
+        self.mapping = {kind: norm(field) for kind, field in (mapping or {}).items()}
+        self.zone, self.date_order, self.logins = zone, date_order, logins
         self.used = {}                            # (kind, field) → events
         self.forwarded = 0
         self.places = {}                          # address → what the log says of it
@@ -455,8 +469,8 @@ class Normaliser:
             parts = path.split(".")
             for n in (3, 2, 1):
                 if n <= len(parts):
-                    index.setdefault(_norm("".join(parts[-n:])), path)
-            index.setdefault(_norm(path), path)
+                    index.setdefault(norm("".join(parts[-n:])), path)
+            index.setdefault(norm(path), path)
         return index
 
     def _find(self, kind, fields, index):
@@ -503,10 +517,11 @@ class Normaliser:
             spare = {k: v for k, v in parse_text(text).items() if k != "message"}
         spare_index = self._index(spare)
 
-        ts = parse_time(when) if when is not None else None
+        zone = self.zone or datetime.timezone.utc
+        ts = parse_time(when, zone) if when is not None else None
         if ts is None:
-            for name in ALIASES["time"]:
-                ts = parse_time(fields[index[name]] if name in index else spare.get(spare_index.get(name)))
+            for name in [self.mapping["time"]] if "time" in self.mapping else ALIASES["time"]:
+                ts = parse_time(fields[index[name]] if name in index else spare.get(spare_index.get(name)), zone)
                 if ts is not None:
                     break
         if ts is None:
@@ -520,7 +535,7 @@ class Normaliser:
         line = REQUEST_LINE.match(str(request or ""))
         method = str(found["method"][1] or (line.group(1) if line else "")).upper()[:10]
         url = found["route"][1] or (line.group(2) if line else None)
-        action = redact(found["action"][1] or "", 500)
+        action = redact(found["action"][1] or ("login" if self.logins and not url else ""), 500)
         route, resource = split_route(str(url)) if url else (action or None, None)
         status = int(found["status"][1]) if found["status"][1] else None
         words = f"{action} {text}"
@@ -604,14 +619,14 @@ def open_store(path):
     return db
 
 
-def load(db, paths, normaliser, start=None, end=None, period=0):
-    """Read the files into the store. Returns one coverage dict per file."""
+def load(db, paths, normaliser, read, start=None, end=None, period=0):
+    """Read the files into the store; `read(path, notes, normaliser)` yields their records. Returns one coverage dict per file."""
     coverage = []
     for number, path in enumerate(paths):
         notes = {}
         info = {"file": number + 1, "sources": set(), "records": 0, "events": 0, "unread": 0,
                 "outside": 0, "merged": 0, "first": None, "last": None}
-        for line, source, when, uid, fields in read_records(path, notes):
+        for line, source, when, uid, fields in read(path, notes, normaliser):
             info["records"] += 1
             info["sources"].add(source)
             try:
@@ -645,8 +660,13 @@ def load(db, paths, normaliser, start=None, end=None, period=0):
             info["events"] += 1
         info["partial"] = bool(notes.get("partial"))
         info["pages"], info["more"] = notes.get("pages", 0), notes.get("more", 0)
+        info["gaps"], info["remarks"] = notes.get("gaps", []), notes.get("remarks", [])
+        info["no_zone"] = bool(notes.get("no_zone")) and normaliser.zone is None
         coverage.append(info)
     db.commit()
+    if any(i["no_zone"] for i in coverage) and (len(paths) > 1 or start or end):
+        sys.exit("investigate: a table has times without a time zone, so it cannot be compared with another file or cut by "
+                 "--from/--to. Say which one with --timezone (UTC, -03:00 or America/Sao_Paulo)")
     return coverage
 
 

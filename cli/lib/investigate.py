@@ -18,6 +18,7 @@ import os
 import re
 import sys
 import tempfile
+import zoneinfo
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # -I leaves it out
@@ -28,6 +29,7 @@ import investigate_links as links                                 # noqa: E402
 import investigate_origins as origins                             # noqa: E402
 import investigate_slow as slow                                   # noqa: E402
 import investigate_story as story                                 # noqa: E402
+import investigate_tables as tables                               # noqa: E402
 import investigate_wide as wide                                   # noqa: E402
 
 DEFAULTS = {"window_minutes": 5, "repeat": 30, "distinct": 30, "sources_per_account": 10,
@@ -441,6 +443,7 @@ def coverage_notes(db, files, normaliser, start, end):
         name = f"File {f['file']}"
         if f["unread"] > 0.01 * max(f["records"], 1):
             notes.append(f"{name}: {f['unread']} of {f['records']} records had no readable event or timestamp.")
+        notes += [f"{name}: {gap}" for gap in f["gaps"]]
         if f["partial"]:
             notes.append(f"{name}: the source marked the result as partial.")
         read = f["records"] - f["unread"]
@@ -466,6 +469,13 @@ def coverage_notes(db, files, normaliser, start, end):
         if gap[0] and gap[0] > max(900, 100 * usual):
             notes.append(f"No events for {gap[0] / 60:.0f} minutes before {iso(gap[1])}.")
     return notes
+
+
+def remarks(files):
+    """Worth knowing, but no gap in the data."""
+    said = [f"File {f['file']}: {text}" for f in files for text in f["remarks"]]
+    return said + [f"File {f['file']}: its times have no time zone and were read as UTC. Say which one with --timezone."
+                   for f in files if f["no_zone"]]
 
 
 def only_proxy(db):
@@ -711,7 +721,7 @@ def build(db, args, normaliser, files, limits, routes, baseline, databases):
         "coverage": {"files": [{**{k: f[k] for k in ("file", "records", "events", "unread", "outside", "merged")},
                                 "sources": sorted(f["sources"]), "from": iso(f["first"]) if f["first"] else None,
                                 "to": iso(f["last"]) if f["last"] else None} for f in files],
-                     "notes": notes, "baseline": baseline is not None},
+                     "notes": notes, "remarks": remarks(files), "baseline": baseline is not None},
         "identification": [{"identity": k, "field": f, "events": n, "share": round(n / max(span[2], 1), 3)}
                            for (k, f), n in sorted(normaliser.used.items(), key=lambda kv: -kv[1])][:12],
         "forwarded": normaliser.forwarded > 0, "limits": {**limits, "routes": routes},
@@ -767,6 +777,20 @@ def write_private(path, data):
         json.dump(data, fh, ensure_ascii=False, indent=1)
 
 
+def read_zone(text):
+    """A tzinfo from UTC, -03:00 or America/Sao_Paulo."""
+    if not text:
+        return None
+    m = re.fullmatch(r"(?:UTC|GMT)?([+\-])(\d{1,2})(?::?(\d\d))?", text)
+    try:
+        if m:
+            offset = datetime.timedelta(hours=int(m.group(2)), minutes=int(m.group(3) or 0))
+            return datetime.timezone(-offset if m.group(1) == "-" else offset)
+        return datetime.timezone.utc if text in ("UTC", "GMT", "Z") else zoneinfo.ZoneInfo(text)
+    except (ValueError, OSError, KeyError):       # an unknown name is a KeyError
+        sys.exit(f"investigate: unknown time zone '{text}' (use UTC, -03:00 or America/Sao_Paulo)")
+
+
 def cmd_run(args):
     for name in ("start", "end"):
         text = getattr(args, name)
@@ -778,21 +802,22 @@ def cmd_run(args):
     mapping = {}
     for item in args.map:
         kind, _, field = item.partition("=")
-        if kind not in (*ev.KINDS, "route", "method", "status") or not field:
-            sys.exit(f"investigate: --map takes user|session|ip|agent|route|method|status=<field>, not '{item}'")
+        if kind not in (*ev.KINDS, "route", "method", "status", "action", "time") or not field:
+            sys.exit(f"investigate: --map takes user|session|ip|agent|route|method|status|action|time=<field>, not '{item}'")
         mapping[kind] = field
     limits, routes = read_config(args.config)
     databases = origins.open_databases(args.geo)
-    normaliser = ev.Normaliser(mapping)
+    reading = {"mapping": mapping, "zone": read_zone(args.timezone), "date_order": args.date_order, "logins": args.logins}
+    normaliser = ev.Normaliser(**reading)
     with tempfile.TemporaryDirectory(prefix="octopus-investigate-") as tmp:      # mode 700
         db = ev.open_store(os.path.join(tmp, "events.db"))
         try:
-            files = ev.load(db, args.files, normaliser, args.start, args.end)
+            files = ev.load(db, args.files, normaliser, tables.read, args.start, args.end)
             if not sum(f["events"] for f in files):
                 sys.exit("investigate: no readable event in the period — check --from/--to and the export format")
             peaks = None
             if args.baseline:
-                ev.load(db, args.baseline, ev.Normaliser(mapping), period=1)
+                ev.load(db, args.baseline, ev.Normaliser(**reading), tables.read, period=1)
             db.executescript(ev.INDEXES)
             if args.baseline:
                 peaks = baseline_peaks(db, limits, routes)
@@ -819,6 +844,8 @@ def cmd_run(args):
         print(f"scans|{findings['scans']}|clients whose scan found nothing")
     for note in findings["coverage"]["notes"]:
         print(f"gap|{note}")
+    for note in findings["coverage"]["remarks"]:
+        print(f"note|{note}")
 
 
 def cmd_check(args):
@@ -873,6 +900,9 @@ def main():
     run.add_argument("--baseline", action="append", default=[])
     run.add_argument("--geo", action="append", default=[])
     run.add_argument("--map", action="append", default=[])
+    run.add_argument("--timezone")
+    run.add_argument("--date-order", choices=["dmy", "mdy"])
+    run.add_argument("--logins", action="store_true")
     run.add_argument("--title", default="Log investigation")
     run.add_argument("--config", default=".octopus.yml")
     run.add_argument("--out", required=True)
