@@ -24,38 +24,44 @@ proposals_dir="$project_root/.octopus/proposals"
 mkdir -p "$proposals_dir"
 
 # --- Heuristics ----------------------------------------------------------
+# Lines are parsed one by one (`-R` + `fromjson?`): a crash can leave a damaged
+# line in the transcript, and it must not fail the hook or hide the lines after it.
+# `|| true` because a hint is never worth a failed Stop.
 
 # Signal 1 — User corrections. Strict pattern: messages starting with a
 # correction marker. Reduces false positives vs. matching anywhere.
 correction_pattern='^(no[,. ]|nao[,. ]|não[,. ]|don'\''t |dont |stop |wrong|incorrect|actually|instead|remove |delete |that'\''s wrong|isso .*errad)'
 
-corrections=$(jq -r --arg pat "$correction_pattern" '
+corrections=$(jq -Rr --arg pat "$correction_pattern" '
+  fromjson? | objects |
   select(.type == "user") |
   .message.content |
   if type == "string" then . else "" end |
   select(test($pat; "i")) |
   .[0:200]
-' "$transcript_path" 2>/dev/null | head -10)
+' "$transcript_path" 2>/dev/null | head -10 || true)
 
 correction_count=$(echo "$corrections" | grep -c . || true)
 
 # Signal 2 — Re-discoveries. Same Read file_path 3+ times, or same Grep
 # pattern 3+ times. Threshold of 3 reduces noise vs. normal edit cycles.
-rereads=$(jq -r '
+rereads=$(jq -Rr '
+  fromjson? | objects |
   select(.type == "assistant") |
   .message.content[]? |
   select(.type == "tool_use") |
   select(.name == "Read") |
   .input.file_path // empty
-' "$transcript_path" 2>/dev/null | sort | uniq -c | awk '$1 >= 3 {print $1 "× " $2}')
+' "$transcript_path" 2>/dev/null | sort | uniq -c | awk '$1 >= 3 {print $1 "× " $2}' || true)
 
-regreps=$(jq -r '
+regreps=$(jq -Rr '
+  fromjson? | objects |
   select(.type == "assistant") |
   .message.content[]? |
   select(.type == "tool_use") |
   select(.name == "Grep") |
   .input.pattern // empty
-' "$transcript_path" 2>/dev/null | sort | uniq -c | awk '$1 >= 3 {print $1 "× " $2}')
+' "$transcript_path" 2>/dev/null | sort | uniq -c | awk '$1 >= 3 {print $1 "× " $2}' || true)
 
 reread_count=$(echo "$rereads" | grep -c . || true)
 regrep_count=$(echo "$regreps" | grep -c . || true)
