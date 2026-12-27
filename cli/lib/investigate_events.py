@@ -65,6 +65,10 @@ IPV4 = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w.])")
 AUTH = re.compile(
     r"(?:^|[/_.\-\s:])(log[-_ ]?in|sign[-_ ]?in|logon|auth|authenticat(?:e|ed|ion)|oauth2?|token|"
     r"otp|mfa|2fa|passw(?:or)?d|sessions?)(?:$|[/_.\-\s:?])", re.I)
+# Part of signing in, but not a login: its answer says nothing about a password.
+NOT_A_LOGIN = re.compile(
+    r"(?:^|[/_.\-\s:])(forgot\w*|recover\w*|reset\w*|regist\w*|sign[-_ ]?(?:up|out)|log[-_ ]?out|refresh\w*|revoke\w*)"
+    r"(?:$|[/_.\-\s:?])", re.I)
 RESULT_KEYS = {"result", "error", "err", "reason", "outcome", "message", "msg", "event", "action"}
 FAILED_TEXT = re.compile(r"\b(fail\w*|invalid|denied|unauthori[sz]ed|forbidden|reject\w*|refused|wrong|incorrect)\b", re.I)
 OK_TEXT = re.compile(r"\b(success\w*|succeeded|ok|granted|logged in|signed in)\b", re.I)
