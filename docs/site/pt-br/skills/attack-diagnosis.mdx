@@ -3,7 +3,7 @@ title: attack-diagnosis
 description: Descubra, a partir de logs exportados, se um comportamento foi um ataque. Detecção, evidências e veredito são calculados sem IA, os clientes aparecem sob pseudônimos e o resultado é um único relatório HTML.
 sidebar:
   order: 33
-source_hash: "sha256:9392fd614f534297a9aae88f00f57bf633991c89fa304e82e1bf0111efdcdcdf"
+source_hash: "sha256:d5563932e3e9014c956d84d1fbc51f7a8a986cb8b0e330a4e711c83ee275f88a"
 needs_retranslation: false
 ---
 
@@ -27,10 +27,27 @@ Ou sem assistente:
 octopus investigate run loki.jsonl --title "Pico de login" --from 2026-01-15T14:00:00Z
 ```
 
-JSON por linha, logfmt e access logs também funcionam, então um proxy, uma CDN ou
+CSV, Excel (`.xlsx`), JSON por linha, logfmt e access logs também funcionam, então um proxy, uma CDN ou
 uma plataforma de hospedagem servem tão bem quanto a aplicação. Dá para combinar
 vários arquivos. A skill traz uma consulta de exportação pronta para cada ferramenta. O
 Octopus nunca se conecta a elas nem pede suas credenciais.
+
+### Tabelas: CSV e Excel
+
+A tabela precisa ter uma linha por chamada e uma coluna com o horário. O
+separador, a codificação e o cabeçalho são encontrados sozinhos, os nomes das
+colunas podem estar em inglês, português ou espanhol, e o arquivo pode estar
+compactado com gzip. O que o arquivo deixa em aberto, você informa:
+
+| Opção | Quando usar |
+|---|---|
+| `--map ip="Origem"` | Uma coluna tem nome próprio. Vale também para `time`, `user`, `route`, `method`, `status`, `action`, `agent` e `session` |
+| `--date-order dmy` | `03/02/2026` pode ser fevereiro ou março. Use `mdy` quando o mês vem primeiro |
+| `--timezone America/Sao_Paulo` | Os horários não dizem o fuso. `-03:00` também funciona |
+| `--logins` | Cada linha é um login, e nenhuma coluna diz isso |
+
+Uma tabela de totais, como tentativas por endereço, não mostra quando cada chamada
+foi feita. Exporte as próprias chamadas.
 
 ## O que ele procura
 

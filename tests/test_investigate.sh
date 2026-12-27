@@ -267,6 +267,55 @@ check "and the report too"                      contains "What was checked" "$(c
 run "$LOGS/proxy.ndjson"
 check "the address of a proxy does not count as a client" test "$(state address-change)" = "not checked"
 
+# --- CSV, Excel and compressed files ----------------------------------------------
+T="$LOGS/tables"
+for file in plain.csv bom.csv wide.csv tabs.tsv plain.csv.gz portuguese.csv split.csv us.csv kibana.csv header-zone.csv book.xlsx; do
+  run "$T/$file"
+  check "$file gives the same findings as plain JSON lines" test "$(summary_of)" = "$WANT"
+done
+check "a sheet without a table is mentioned"    contains "no table in sheet 1" "$OUTPUT"
+run "$T/words.csv"
+check "a login event with its result in words is read" contains "check-first|" "$OUTPUT"
+run "$T/sign-ins.csv"
+check "a list of sign-ins without an event asks for --logins" contains "--logins" "$OUTPUT"
+run "$T/sign-ins.csv" --logins
+check "and with it, reads every row as a login" test "$(verdict)" = "likely attack"
+check "03/02 is not guessed"                    has "--date-order" iv run "$T/ambiguous.csv"
+run "$T/ambiguous.csv" --date-order dmy
+check "but read as told"                        contains "2026-02-03" "$(field 'f["period"]["from"]')"
+run "$T/ambiguous.csv" --date-order mdy
+check "in either order"                         contains "2026-03-02" "$(field 'f["period"]["from"]')"
+run "$T/plain.csv"
+check "times with a zone need no remark"        lacks_text "time zone" "$OUTPUT"
+run "$T/portuguese.csv"
+check "times without a zone are read as UTC, and it says so" contains "time zone" "$OUTPUT"
+check "that alone is not a gap in the data"     test "$(field 'f["coverage"]["notes"]')" = "[]"
+run "$T/portuguese.csv" --timezone -03:00
+check "--timezone places them"                  contains "T17:0" "$(field 'f["period"]["from"]')"
+run "$T/portuguese.csv" --timezone America/Sao_Paulo
+check "by name too"                             contains "T17:0" "$(field 'f["period"]["from"]')"
+check "two sources without a zone are not mixed by guess" has "--timezone" iv run "$T/portuguese.csv" "$LOGS/access.log"
+check "nor cut by a period"                     has "--timezone" iv run "$T/portuguese.csv" --from 2026-01-15T14:00:00Z
+check "an unknown zone is refused"              has "time zone" iv run "$T/portuguese.csv" --timezone Mars/Base
+check "unknown columns are listed"              has "Quando" iv run "$T/odd-names.csv"
+run "$T/odd-names.csv" --map time=Quando --map ip=Origem --map method=Verbo --map route=Alvo --map status=Retorno --map agent=Programa --map user=Pessoa
+check "and can be named"                        test "$(summary_of)" = "$WANT"
+run "$T/totals.csv"
+check "a table of totals is a gap"              contains "totals" "$(field 'str(f["coverage"]["notes"])')"
+check "a table without times is refused"        has "time of each call" iv run "$T/no-time.csv"
+check "so is one with only the day"             has "only the day" iv run "$T/only-day.csv"
+check "no value of a row reaches the terminal"  lacks "x@example.com" iv run "$T/no-time.csv"
+run "$T/extra-cells.csv"
+check "rows that do not fit the header are a gap" contains "had no readable event" "$OUTPUT"
+run "$T/open-quote.csv"
+check "a quote left open does not hide the rest in silence" contains "had no readable event" "$OUTPUT"
+run "$T/logfmt-with-commas.log"
+check "lines of pairs are not taken for a table" test "$(field 'f["coverage"]["files"][0]["sources"]')" = "['text']"
+check "a workbook that declares entities is refused" has "cannot read" iv run "$T/doctype.xlsx"
+check "a zip of logs asks to be unpacked"       has "unpack" iv run "$T/other.zip"
+check "an old Excel file asks for .xlsx"        has ".xlsx" iv run "$T/old.xls"
+check "a cut gzip is refused"                   has "cannot read" iv run "$T/cut.gz"
+
 # --- where the calls came from -------------------------------------------------------
 internal() { cat "$LAST/report-internal.html"; }
 country() { field '[c["country"] for c in f["clients"] if c["client"]=="ip-01"][0]'; }

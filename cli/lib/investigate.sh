@@ -21,11 +21,13 @@ umask 077
 
 IV_USAGE='usage: octopus investigate run <file>... [--from <time>] [--to <time>] [--baseline <file>]...
                                 [--map <identity>=<field>]... [--title "<text>"]
-                                [--geo <file.mmdb>]... [--with-addresses]
+                                [--geo <file.mmdb>]... [--with-addresses] [--logins]
+                                [--timezone <zone>] [--date-order dmy|mdy]
        octopus investigate render [--id <id>] [--with-addresses]
        octopus investigate reveal <pseudonym> [--id <id>]
        octopus investigate list
-Reads exports from Loki, Axiom or Datadog, and JSON lines, logfmt or access logs from anywhere.'
+Reads exports from Loki, Axiom or Datadog, and CSV, Excel (.xlsx), JSON lines, logfmt or
+access logs from anywhere, also compressed with gzip.'
 
 iv_usage() { echo "$IV_USAGE" >&2; }
 
@@ -75,7 +77,8 @@ iv_run() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --with-addresses) internal=internal; shift ;;
-      --from|--to|--baseline|--map|--title|--geo)
+      --logins) pass+=(--logins); shift ;;
+      --from|--to|--baseline|--map|--title|--geo|--timezone|--date-order)
         [[ $# -ge 2 ]] || { echo "investigate: $1 needs a value" >&2; return 1; }
         [[ "$1" == --title ]] && title="$(in_clean "$2")"
         [[ "$1" == --title ]] || pass+=("$1=$2")
