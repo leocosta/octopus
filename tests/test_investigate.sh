@@ -154,6 +154,10 @@ check "usual routes do not cancel the new ones"              changed padded
 check "regular polling does not excuse the account"          changed polling
 check "and the verdict stays open"              test "$(verdict)" = "inconclusive"
 check "with the account as the reason"          contains "owner" "$(field 'f["reason"]')"
+for name in barely-known one-origin; do
+  run "$LOGS/vouch-$name.ndjson" --baseline "$LOGS/vouch-$name-normal.ndjson"
+  check "$name accounts do not make a release" contains "|account-change|" "$OUTPUT"
+done
 t_many_routes() { local start=$SECONDS; changed many-routes && (( SECONDS - start < 12 )); }
 check "many routes do not stall the comparison"  t_many_routes
 run "$LOGS/account-leaked.ndjson"

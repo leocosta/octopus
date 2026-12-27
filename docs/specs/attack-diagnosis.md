@@ -152,8 +152,8 @@ address, or routes that never worked asked by addresses that load nothing else.
 An outage, a broken release and dead links weaken them.
 
 `account-change` needs 20 calls of the account in the baseline. Routes that
-more than three known accounts start to use from their usual addresses are a
-release and do not count. It is never an attack
+more than three known accounts start to use from their usual addresses, more than
+three of them too, are a release and do not count. It is never an attack
 alone: the verdict stays inconclusive and points to the account's owner.
 
 A known tool counts as an observation, never as volume. Bursts of varying size

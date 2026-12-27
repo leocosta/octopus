@@ -5,7 +5,7 @@ import investigate_events as ev
 
 NAME = "account-change"
 MIN_HISTORY = 20             # calls in the normal period needed to know an account
-RELEASE = 3                  # more accounts than this, each from its usual address, make a route a new feature
+RELEASE = 3                  # more accounts and addresses than this make a route a new feature
 
 HISTORY = """
 CREATE TEMP TABLE known(user TEXT PRIMARY KEY);
@@ -32,8 +32,10 @@ def find_changes(db, limit, counter):
         db.execute(f"INSERT OR IGNORE INTO {table} SELECT DISTINCT {columns} FROM events WHERE period=1 AND {CALLS}")
 
     db.execute(f"CREATE TEMP TABLE released AS SELECT method, route FROM events WHERE period=0 AND {CALLS} AND outcome=?"
+               " AND user IN (SELECT user FROM known)"
                f" AND EXISTS(SELECT 1 FROM usual_ip u WHERE u.user=events.user AND u.ip=events.ip) AND {IS_NEW}"
-               " GROUP BY method, route HAVING COUNT(DISTINCT user)>?", (ev.SUCCESS, RELEASE))
+               " GROUP BY method, route HAVING COUNT(DISTINCT user)>? AND COUNT(DISTINCT ip)>?",
+               (ev.SUCCESS, RELEASE, RELEASE))
     db.execute("CREATE UNIQUE INDEX temp.by_release ON released(method, route)")
 
     found = db.execute(f"SELECT user, COUNT(DISTINCT method || ' ' || route) n FROM events WHERE {UNUSUAL}"

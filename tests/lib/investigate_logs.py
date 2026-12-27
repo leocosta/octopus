@@ -310,3 +310,10 @@ write("account-padded.ndjson", usual() + [call(400 + i * 20, BAD, "GET", path, 2
 write("account-polling.ndjson", usual() + [call(i * 5, "198.51.100.4", "GET", "/api/status", 200, "member3@example.com") for i in range(240)]
       + [call(402 + i * 50, BAD, "GET", path, 200, "member3@example.com") for i, path in enumerate(SECRET)])
 write("account-many-routes.ndjson", usual() + [call(60 + i * .02, f"203.0.113.{i % 200}", "GET", f"/w{chr(97 + i % 26)}{chr(97 + i // 26 % 26)}{chr(97 + i // 676 % 26)}", 200, f"member{i % 12}@example.com") for i in range(17000)])
+
+# Accounts that vouch for a route: barely known ones, or known ones sharing an address.
+leak = [call(400 + i * 50, BAD, "GET", path, 200, "member3@example.com") for i, path in enumerate(SECRET)]
+for name, seen, address in (("barely-known", 1, "203.0.113.{}"), ("one-origin", 30, "203.0.113.50")):
+    helpers = [(address.format(p + 60), f"helper{p}@example.com") for p in range(6)]
+    write(f"vouch-{name}-normal.ndjson", usual() + [call(i * 40, ip, "GET", "/home", 200, user) for ip, user in helpers for i in range(seen)])
+    write(f"vouch-{name}.ndjson", usual() + leak + [call(300 + i * 50, ip, "GET", path, 200, user) for ip, user in helpers for i, path in enumerate(SECRET)])
