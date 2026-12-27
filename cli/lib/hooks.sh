@@ -13,7 +13,7 @@
 # lives in the manifest, `octopus update` keeps it — the OCTOPUS_DISABLED_HOOKS
 # env var alone lasted one setup run.
 #
-# Octopus ships three git hooks (hooks/git/), and until now nothing installed or
+# Octopus ships four git hooks (hooks/git/), and until now nothing installed or
 # refreshed them. `post-checkout` and `post-merge` had been wired as three-line
 # wrappers delegating to an absolute path, so they self-update; `pre-push` had
 # been copied INLINE, froze at the version that copied it, and no command in the
@@ -47,6 +47,7 @@ source "$HOOKS_LIB_DIR/ui.sh"
 # Managed hooks: "<git-hook-name> <script-basename>". One line per installed
 # hook — rules-sync deliberately appears twice, git calls it on both events.
 _HOOKS_MANAGED="
+pre-commit detect-secrets
 post-checkout rules-sync
 post-merge rules-sync
 pre-push pre-push-audit-suggest"
@@ -404,6 +405,15 @@ done
 # needs a way to manage two of the three.
 _hooks_skipped() { [[ " ${SKIP} " == *" $1 "* ]]; }
 
+# The pre-commit guard is the same guard the agent hook runs: turning
+# detect-secrets off in .octopus.yml turns both off.
+_hooks_turned_off() {
+  local manifest
+  [[ "$1" == "detect-secrets" ]] || return 1
+  manifest="$(_agent_manifest)"
+  [[ -f "$manifest" ]] && _agent_disabled_ids "$manifest" | grep -qxF -- "$1"
+}
+
 if ! git rev-parse --git-dir >/dev/null 2>&1; then
   echo "hooks: not a git repository" >&2
   exit 2
@@ -420,6 +430,10 @@ case "$SUB" in
     while read -r name script; do
       [[ -z "$name" ]] && continue
       state="$(_hooks_state "$DIR/$name" "$script" "$ROOT")"
+      if [[ "$state" == "missing" ]] && _hooks_turned_off "$script"; then
+        printf '%-14s %-8s %s\n' "$name" "off" "$script"
+        continue
+      fi
       printf '%-14s %-8s %s\n' "$name" "$state" "$script"
       [[ "$state" == "ok" ]] || needs_work=1
     done <<< "$_HOOKS_MANAGED"
@@ -439,6 +453,12 @@ case "$SUB" in
       fi
       path="$DIR/$name"
       state="$(_hooks_state "$path" "$script" "$ROOT")"
+
+      if _hooks_turned_off "$script"; then
+        [[ "$DRY" == "true" || ( "$state" != "ok" && "$state" != "stale" ) ]] || rm -f "$path"
+        printf '%-14s off (disabledHooks in .octopus.yml)\n' "$name"
+        continue
+      fi
 
       if [[ "$DRY" == "true" && "$state" != "ok" ]]; then
         printf '%-14s would be %s\n' "$name" \

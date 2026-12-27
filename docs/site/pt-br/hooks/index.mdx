@@ -3,7 +3,7 @@ title: Hooks
 description: Hooks de ciclo de vida que envolvem cada tool call, fronteira de sessão e compactação — a camada de segurança e automação agnóstica de agente, abaixo de skills e rules.
 sidebar:
   order: 1
-source_hash: "sha256:4ff96634877cc6e5fc5e7ede15d6799ab57e538409844aefbed33d6b1e4e6ebb"
+source_hash: "sha256:c56d19562c35b0187cba9f59a97d2e2a7a6233bc02f157c8199eee5f9ecbafa7"
 needs_retranslation: false
 ---
 
@@ -43,6 +43,7 @@ short-circuit de forma agressiva (verifica uma coisa, sai rápido).
 | `post-compact` | Depois que a compactação termina | Não — saída adicionada ao novo contexto |
 | `stop` | A conversa termina | Não — advisory |
 | `session-end` | A sessão é encerrada | Não — advisory |
+| `git pre-commit` | Hook nativo do git em todo `git commit` | Sim — `detect-secrets` |
 | `git pre-push` | Hook nativo do git em `git push` | Não — advisory |
 
 ## Hooks instalados
@@ -53,7 +54,7 @@ na tabela). Os demais são listados para completude.
 | Hook | Fase | O que faz | Detalhe |
 |---|---|---|---|
 | `destructive-guard` | pre-tool-use | Bloqueia `rm -rf`, `git push --force`, `DROP TABLE`, `DELETE FROM` sem `WHERE`, `chmod -R 777`, `curl \| bash`, etc. Bypass via marcador `# destructive-guard-ok: <reason>`. | [→](./destructive-guard/) |
-| `detect-secrets` | pre-tool-use | Escaneia arquivos staged em busca de API keys hardcoded, JWTs, tokens de Stripe/SendGrid/Slack/GitHub antes do commit. Sai com 2 para bloquear. | [→](./detect-secrets/) |
+| `detect-secrets` | pre-tool-use, git pre-commit | Escaneia arquivos staged em busca de API keys hardcoded, JWTs, tokens de Stripe/SendGrid/Slack/GitHub antes do commit. Sai com 2 para bloquear. | [→](./detect-secrets/) |
 | `block-no-verify` | pre-tool-use | Recusa comandos que pulam os git hooks: `--no-verify`, `git commit -n`, `core.hooksPath`, `HUSKY=0`, reescrever `.git/hooks`. Lê o comando como o git lê, então uma mensagem de commit que só menciona a flag passa. | — |
 | `format-check` | pre-tool-use | Avisa quando um documento de design ou spec é escrito fora de `docs/`. | — |
 | `git-push-reminder` | pre-tool-use | Lembrete único para fazer self-review do diff antes do push. | — |

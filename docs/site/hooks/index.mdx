@@ -41,6 +41,7 @@ so the set stays small and each hook short-circuits aggressively
 | `post-compact` | After compaction completes | No — output added to new context |
 | `stop` | Conversation ends | No — advisory |
 | `session-end` | Session terminates | No — advisory |
+| `git pre-commit` | Native git hook on every `git commit` | Yes — `detect-secrets` |
 | `git pre-push` | Native git hook on `git push` | No — advisory |
 
 ## Installed hooks
@@ -51,7 +52,7 @@ in the table). The rest are listed for completeness.
 | Hook | Phase | What it does | Detail |
 |---|---|---|---|
 | `destructive-guard` | pre-tool-use | Blocks `rm -rf`, `git push --force`, `DROP TABLE`, `DELETE FROM` without `WHERE`, `chmod -R 777`, `curl \| bash`, etc. Bypass via `# destructive-guard-ok: <reason>` marker. | [→](./destructive-guard/) |
-| `detect-secrets` | pre-tool-use | Scans staged files for hardcoded API keys, JWTs, Stripe/SendGrid/Slack/GitHub tokens before commit. Exits 2 to block. | [→](./detect-secrets/) |
+| `detect-secrets` | pre-tool-use, git pre-commit | Scans staged files for hardcoded API keys, JWTs, Stripe/SendGrid/Slack/GitHub tokens before commit. Exits 2 to block. | [→](./detect-secrets/) |
 | `block-no-verify` | pre-tool-use | Refuses commands that skip git hooks: `--no-verify`, `git commit -n`, `core.hooksPath`, `HUSKY=0`, rewriting `.git/hooks`. Reads the command the way git does, so a commit message that only mentions the flag goes through. | — |
 | `format-check` | pre-tool-use | Notes when a design or spec document is written outside `docs/`. | — |
 | `git-push-reminder` | pre-tool-use | One-time reminder to self-review the diff before pushing. | — |
