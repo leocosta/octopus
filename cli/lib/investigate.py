@@ -22,14 +22,17 @@ import tempfile
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # -I leaves it out
 import investigate_accounts as accounts                           # noqa: E402
+import investigate_checks as checks                               # noqa: E402
 import investigate_events as ev                                   # noqa: E402
 import investigate_links as links                                 # noqa: E402
+import investigate_slow as slow                                   # noqa: E402
+import investigate_story as story                                 # noqa: E402
 import investigate_wide as wide                                   # noqa: E402
 
 DEFAULTS = {"window_minutes": 5, "repeat": 30, "distinct": 30, "sources_per_account": 10,
             "failures": 5, "baseline_ratio": 10,
             "app_failed_logins": 30, "app_missing_routes": 30, "app_registrations": 30,
-            "account_new_routes": 3, "limit_evasion": 2}
+            "account_new_routes": 3, "limit_evasion": 2, "slow_window_hours": 24, "slow_accounts": 10}
 MAX_SIGNALS = 40
 MAX_SWEEPS = 5               # scans that found nothing shown as evidence
 MAX_LOOKUPS = 2000           # names tried per quoted text
@@ -45,6 +48,9 @@ LABELS = {
     "distributed-brute-force": "One account failing from many addresses",
     "resource-burst": "One client across many different routes",
     "success-after-failures": "Login succeeded after a run of failures",
+    slow.STUFFING: "One origin slowly trying many accounts",
+    slow.DISTRIBUTED: "One account slowly failing from many addresses",
+    slow.WALK: "One client slowly walking through resources",
     wide.LOGINS: "Failed logins from many addresses at once",
     wide.ROUTES: "Many addresses asking for routes that do not exist",
     wide.SIGNUPS: "Many sign-ups at once",
@@ -210,7 +216,7 @@ class Detector:
 # --- interpretation ---------------------------------------------------------
 
 BEHAVIOUR = {"brute-force", "enumeration", "credential-stuffing", "distributed-brute-force", "resource-burst",
-             wide.LOGINS, wide.ROUTES, wide.SIGNUPS, links.EVASION}
+             wide.LOGINS, wide.ROUTES, wide.SIGNUPS, links.EVASION, *slow.FAST}
 
 
 def where(signal, period=0):
@@ -299,6 +305,9 @@ def interpret(db, signal, baseline):
         return ["a login succeeded right after the failures"], patterns
     if name == accounts.NAME:
         return accounts.interpret_change(signal)
+    if name in slow.FAST:
+        return slow.interpret_slow(db, signal, name == slow.WALK and is_sequential(db, signal),
+                                   name != slow.WALK and others_fail_too(db, signal))
     if name == links.EVASION:
         return links.interpret_evasion(signal)
     if name == "known-tool":
@@ -443,12 +452,11 @@ def coverage_notes(db, files, normaliser, start, end):
     pages, more = sum(f["pages"] for f in files), sum(f["more"] for f in files)
     if pages and more >= pages:
         notes.append("The last page of the Datadog export says more results follow.")
-    total, with_client, with_ip = db.execute(
-        "SELECT COUNT(*), SUM(COALESCE(user,session,ip,agent) IS NOT NULL), COUNT(ip) FROM events WHERE period=0").fetchone()
+    total, with_client = db.execute(
+        "SELECT COUNT(*), SUM(COALESCE(user,session,ip,agent) IS NOT NULL) FROM events WHERE period=0").fetchone()
     if total and (with_client or 0) < 0.8 * total:
         notes.append(f"{1 - (with_client or 0) / total:.0%} of the events name no client.")
-    row = db.execute("SELECT ip, COUNT(*) n FROM events WHERE period=0 AND ip IS NOT NULL GROUP BY ip ORDER BY n DESC").fetchone()
-    if row and not is_public(row["ip"]) and row["n"] >= 0.95 * with_ip:
+    if only_proxy(db):
         notes.append("Every address is internal: the logs hold the proxy's address, not the client's.")
     times = db.execute("SELECT MIN(ts), MAX(ts) FROM events WHERE period=0").fetchone()
     if total and times[1] > times[0]:
@@ -457,6 +465,12 @@ def coverage_notes(db, files, normaliser, start, end):
         if gap[0] and gap[0] > max(900, 100 * usual):
             notes.append(f"No events for {gap[0] / 60:.0f} minutes before {iso(gap[1])}.")
     return notes
+
+
+def only_proxy(db):
+    """Nearly every call comes from one internal address."""
+    rows = db.execute("SELECT ip, COUNT(*) n FROM events WHERE period=0 AND ip IS NOT NULL GROUP BY ip ORDER BY n DESC").fetchall()
+    return bool(rows) and not is_public(rows[0]["ip"]) and rows[0]["n"] >= 0.95 * sum(r["n"] for r in rows)
 
 
 def is_public(address):
@@ -548,11 +562,12 @@ def cite(db, signal, names):
 
 def measured(signal):
     span = max(1, round(signal["to"] - signal["from"]))
-    lasted = f"{span}s" if span < 120 else f"{span / 60:.0f} min"
+    lasted = f"{span}s" if span < 120 else f"{span / 60:.0f} min" if span < 7200 else f"{span / 3600:.0f} hours"
     unit = {"brute-force": "calls", "enumeration": "different resources", "credential-stuffing": "accounts",
             "distributed-brute-force": "addresses", "resource-burst": "routes",
             "success-after-failures": "failures, then a login", wide.LOGINS: "failed logins",
             wide.ROUTES: "routes that do not exist", "known-tool": "calls",
+            slow.STUFFING: "accounts", slow.DISTRIBUTED: "addresses", slow.WALK: "different resources",
             wide.SIGNUPS: "sign-ups", links.EVASION: "addresses that took over",
             accounts.NAME: "routes new for this account"}[signal["type"]]
     return f"{signal['size']} {unit} in {lasted}" + (f" from {signal['distinct']} addresses" if signal["kind"] == "app" else "")
@@ -589,7 +604,8 @@ def judge(case, capped):
 
 def build(db, args, normaliser, files, limits, routes, baseline):
     names = Pseudonyms()
-    signals = merge_views(Detector(db, limits, routes).run())
+    signals = Detector(db, limits, routes).run()
+    signals = merge_views(signals + slow.find_slow(db, limits, slow.make_factory(Window), signals))
     wide.set_suspects(db, suspects_in(signals))
     signals += wide.find_surges(db, limits, lambda distinct: Window(limits["window_minutes"] * 60, distinct))
     signals += wide.find_tools(db, collections.Counter)
@@ -659,12 +675,15 @@ def build(db, args, normaliser, files, limits, routes, baseline):
     signups = [{"client": names.of("ip", r["ip"]) or names.of("user", r["user"]) or names.of("session", r["session"]),
                 "time": iso(r["ts"]), "route": r["route"]} for r in links.registrations(db, suspects)]
 
+    entered = [c for c in ranked if c not in suspects and any(s["type"] == "success-after-failures" for s in c["signals"])]
+    stories = story.tell(db, suspects + entered, names, iso)
+
     for e in evidence:                            # last, when every client has its name
         e["route"] = names.mask(e["route"], db)
         for event in e["events"]:
             event["route"], event["agent"] = names.mask(event["route"], db), names.mask(event["agent"], db)
 
-    for r in signups:
+    for r in signups + [step for told in stories for step in told["steps"]]:
         r["route"] = names.mask(r["route"], db)
 
     top = ranked[0] if ranked else None
@@ -676,7 +695,9 @@ def build(db, args, normaliser, files, limits, routes, baseline):
         "reason": top["reason"] if top else "No signal found in the period. That does not prove there was no attack: "
                                             "a slow one stays below every limit.",
         "period": {"from": iso(span[0]), "to": iso(span[1]), "events": span[2]},
-        "check_first": check_first, "registrations": signups, "scans": sweeps, "clients": clients, "evidence": evidence,
+        "check_first": check_first, "registrations": signups, "stories": stories, "scans": sweeps, "clients": clients, "evidence": evidence,
+        "checks": checks.assess(db, signals, (span[1] - span[0]) / 3600, limits["slow_window_hours"], baseline is not None,
+                                only_proxy(db)),
         "omitted": total - len(evidence), "timeline": timeline(db, signals),
         "coverage": {"files": [{**{k: f[k] for k in ("file", "records", "events", "unread", "outside", "merged")},
                                 "sources": sorted(f["sources"]), "from": iso(f["first"]) if f["first"] else None,
@@ -778,6 +799,11 @@ def cmd_run(args):
         print(f"check-first|{c['evidence']}|{', '.join(c['accounts'][:10])}")
     for r in findings["registrations"]:
         print(f"registration|{r['client']}|{r['time']}|{r['route']}")
+    for s in findings["stories"]:
+        print(f"story|{s['client']}|" + (", ".join(f"{n} {result}" for result, n in s["totals"].items()) or "no call"))
+    for c in findings["checks"]:
+        if c["state"] in (checks.NOT, checks.PARTLY):
+            print(f"{c['state'].replace(' ', '-')}|{c['label']}|{c['why']}")
     if findings["scans"]:
         print(f"scans|{findings['scans']}|clients whose scan found nothing")
     for note in findings["coverage"]["notes"]:

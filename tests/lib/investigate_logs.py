@@ -71,7 +71,7 @@ LOOKALIKES = {
 }
 # Below every limit: must stay open, never be called legitimate.
 LOOKALIKES["quiet"] = []
-ATTACKS_SLOW = {"slow": [login(i * 90, BAD, f"slow{i}@example.com") for i in range(13)]}
+ATTACKS_SLOW = {"slow": [login(i * 90, BAD, f"slow{i}@example.com") for i in range(8)]}
 
 
 def write(name, rows):
@@ -381,3 +381,46 @@ write("joins-alone.ndjson", noise + joins(True))
 write("joins-campaign.ndjson", noise + joins(False))
 write("joins-usual.ndjson", noise + [r for i, r in enumerate(joins(False)) if i % 15 == 0]
       + [call(70 + i, f"192.0.2.{200 + i}", "POST", "/users/signup", 201) for i in range(5)])
+
+# --- a whole day, a few calls an hour -------------------------------------------
+HOUR = 3600
+day = [call(p * 60 + h * HOUR + random.uniform(0, 900), f"198.51.100.{p + 1}", "GET", "/home", 200, f"shopper{p}@example.com")
+       for p in range(12) for h in range(24)]
+AGENTS = [f"Browser/{i}" for i in range(20)]
+DAYS = {
+    "guessing": [login(i * HOUR, BAD, f"owner{i}@example.com") for i in range(20)],
+    "one-account": [login(i * HOUR, f"192.0.2.{i + 1}", "owner@example.com", user_agent=AGENTS[i]) for i in range(16)],
+    "counting": [call(i * 1800, BAD, "GET", f"/api/invoices/{700 + i}", 403, "member@example.com") for i in range(40)],
+}
+QUIET_DAYS = {
+    # Everybody at the office mistypes once and then gets in.
+    "office": [login(i * 1200 + n * 30, BAD, f"staff{i}@example.com", ok=n == 1) for i in range(40) for n in range(2)],
+    # A phone with an old password, on the move.
+    "phone": [login(i * HOUR, f"192.0.2.{i + 1}", "phone@example.com") for i in range(16)],
+    "dead-links": [call(i * 1200, BAD, "GET", f"/items/{random.randrange(10**6)}", 404) for i in range(50)],
+    "outage": [login(i * 600, f"192.0.2.{i % 40 + 1}", f"buyer{i}@example.com") for i in range(120)]
+              + [login(i * HOUR, BAD, f"desk{i}@example.com") for i in range(20)],
+}
+for group, cases in (("day-attack", DAYS), ("day-legit", QUIET_DAYS)):
+    for name, rows in cases.items():
+        write(f"{group}-{name}.ndjson", day + rows)
+
+# --- what a client did after it got in --------------------------------------------
+OTHER = "192.0.2.77"
+break_in = [login(60 + i * 2, BAD, "owner@example.com", ok=i == 40) for i in range(41)]
+write("story-entry.ndjson", noise + [call(5, "198.51.100.200", "GET", "/reports/1", 200, "owner@example.com")] + break_in + [
+    call(200, BAD, "GET", "/api/orders/71", 200, "owner@example.com"), call(210, BAD, "GET", "/api/orders/72", 200, "owner@example.com"),
+    call(220, BAD, "OPTIONS", "/api/preflighted", 204, "owner@example.com"),
+    call(225, BAD, "POST", "/auth/forgot-password", 202, "owner@example.com"),
+    call(230, BAD, "GET", "/admin/users", 403, "owner@example.com"),
+    call(240, BAD, "PUT", "/api/payout-account", 200, "owner@example.com"),
+    call(300, OTHER, "DELETE", "/api/backups/9", 204, "owner@example.com"),                 # went on from elsewhere
+    call(310, "198.51.100.200", "GET", "/reports/2", 200, "owner@example.com")])            # the owner, as always
+write("story-nothing.ndjson", noise + ATTACKS["spraying"])
+write("story-many.ndjson", noise + break_in + [call(200 + i, BAD, "GET", f"/part-{chr(97 + i % 26)}{chr(97 + i // 26)}/list", 200) for i in range(90)]
+      + [call(400, BAD, "POST", "/api/transfers", 201)])
+
+# --- logs that cannot answer every question ----------------------------------------
+write("fields-no-address.ndjson", [{k: v for k, v in r.items() if k != "client_ip"} for r in noise + ATTACKS["stuffing"]])
+write("fields-no-status.ndjson", [{k: v for k, v in r.items() if k != "status_code"} for r in noise + ATTACKS["stuffing"]])
+write("fields-no-account.ndjson", [{k: v for k, v in r.items() if k != "userId"} for r in noise + ATTACKS["stuffing"]])
