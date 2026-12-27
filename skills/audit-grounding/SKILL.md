@@ -2,12 +2,10 @@
 name: audit-grounding
 model: haiku
 description: >
-  Signal-only review confronting the working diff against the repo's source of
-  truth — CONTEXT.md (domain glossary), docs/adr/, and the knowledge base — to
-  surface semantic hallucination: conventions invented without agreement
-  (invented-convention) and domain facts asserted without support
-  (unsupported-domain-fact). Never blocks. Triggered at task end by the
-  grounding-check stop hook; quality bundle.
+  Signal-only review of the working diff against the repo's source of truth
+  (CONTEXT.md, docs/adr/, knowledge base): conventions invented without
+  agreement and domain facts without support. Never blocks. Triggered by the
+  grounding-check stop hook.
 triggers:
   keywords: ["audit grounding", "grounding check", "invented convention", "hallucination check", "source of truth"]
 ---

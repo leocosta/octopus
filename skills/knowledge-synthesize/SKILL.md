@@ -2,11 +2,9 @@
 name: knowledge-synthesize
 model: haiku
 description: >
-  Surface cross-node connections in a knowledge root. The deterministic core
-  (octopus synthesize, over the octopus kr registry) ranks candidates —
-  shared-target, co-mention, and --node relevance (forgotten-but-relevant);
-  this skill judges which are real, flags contradictions, and seeds missing
-  links with --fix.
+  Surface cross-node connections in a knowledge root: judges the candidates
+  ranked by octopus synthesize (shared target, co-mention, forgotten but
+  relevant), flags contradictions and seeds missing links with --fix.
 triggers:
   paths: ["docs/**", "knowledge/**", "CONTEXT.md"]
   keywords: ["synthesize", "connection", "related", "forgotten", "contradiction"]

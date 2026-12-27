@@ -1,11 +1,9 @@
 ---
 name: consigliere-lens
 description: >
-  Make the generic knowledge engines (hygiene/synthesize/briefing) read like
-  the consigliere over the private workspace — political risk surfaced, per-
-  node playbook heuristics applied, the 'thinks like you' voice. A wrapper:
-  engines stay generic, the octopus lens helper surfaces grounded material,
-  the consigliere role (opus) frames it. Read-only.
+  Run the generic knowledge engines (hygiene/synthesize/briefing) over the
+  private workspace in the consigliere's voice: political risk surfaced and
+  per-node playbook heuristics applied. Read-only.
 triggers:
   paths: []
   keywords: ["consigliere", "lens", "political risk", "playbook", "manager briefing"]

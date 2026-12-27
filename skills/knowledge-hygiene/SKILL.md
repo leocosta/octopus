@@ -3,10 +3,9 @@ name: knowledge-hygiene
 model: haiku
 description: >
   Audit a registered knowledge root (docs/, standards, auto-memory,
-  consigliere workspace) for decay — stale nodes, broken links, orphans,
-  concluded items outside their archive. Deterministic checks via octopus
-  hygiene over the octopus kr registry; this skill adds --gaps judgment and
-  --fix confirmation. Read-only by default; --fix is reversible.
+  consigliere workspace) for stale nodes, broken links, orphans and concluded
+  items outside their archive. Read-only by default; --fix is reversible,
+  --gaps adds judgment.
 triggers:
   paths: ["docs/**", "knowledge/**", "CONTEXT.md"]
   keywords: ["hygiene", "stale", "orphan", "broken link", "archive", "knowledge root"]

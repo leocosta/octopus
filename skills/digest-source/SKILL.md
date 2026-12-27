@@ -1,12 +1,10 @@
 ---
 name: digest-source
 description: >
-  Consigliere capture: turn pasted text, a local PDF/file, a Jira issue, or a
-  Confluence page (plus a one-line description) into grounded, routed memory —
-  immutable snapshot, confirmed route to a context/project, a 6-field
-  extraction (status, blockers, decisions, system map, actions, political
-  risk) with source citations, then journal + state writes. Manual;
-  consigliere bundle.
+  Turn pasted text, a local file, a Jira issue or a Confluence page into
+  grounded memory in the consigliere workspace: snapshot, confirmed route to a
+  context or project, extraction with source citations, journal and state
+  writes. Manual.
 triggers:
   keywords: ["digest", "digest this", "digest source", "capture this meeting", "log this into my workspace", "add to consigliere"]
 ---

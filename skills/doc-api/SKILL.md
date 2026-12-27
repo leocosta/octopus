@@ -2,12 +2,10 @@
 name: doc-api
 model: sonnet
 description: >
-  On-demand, integrator-facing API contract-fidelity validator and doc
-  generator. Validates the whole API surface against an existing OpenAPI spec
-  and the repo's own knowledge (ADRs, specs, CONTEXT.md, system maps), reporting
-  drift in types, error codes, envelopes, and business fidelity. With --write it
-  updates the canonical openapi.yaml and an integrator reference. Not part of
-  audit-all; on-demand only. Reuses the audit-grounding source-of-truth protocol.
+  On-demand validator and doc generator for integrator-facing APIs. Checks the
+  API surface against its OpenAPI spec and the repo's ADRs, specs and
+  CONTEXT.md, reporting drift; --write updates openapi.yaml and an integrator
+  reference. Not part of audit-all.
 triggers:
   keywords: ["document api", "api contract", "openapi fidelity", "error catalog", "integrator docs"]
 ---

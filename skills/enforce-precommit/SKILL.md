@@ -1,11 +1,10 @@
 ---
 name: enforce-precommit
 description: >
-  Install and maintain a pre-commit framework config (.pre-commit-config.yaml
-  by default, or lefthook/husky) aligned with the project's Octopus rules —
-  the git-level enforcement loop hooks can't cover for Copilot or direct human
-  commits. Detects the stack, infers checks from rules/common, merges
-  idempotently by hook id. Guardrails bundle.
+  Install and maintain a pre-commit config (pre-commit.com by default, or
+  lefthook/husky) aligned with the project's Octopus rules, covering commits
+  by Copilot or by hand that loop hooks miss. Detects the stack, merges by
+  hook id.
 triggers:
   paths: [".pre-commit-config.yaml", "lefthook.yml", ".husky/**", ".octopus.yml"]
   keywords: ["enforce precommit", "install precommit", "precommit drift", "lefthook setup", "husky setup", "guardrails precommit"]

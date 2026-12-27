@@ -2,12 +2,10 @@
 name: council
 model: sonnet
 description: >
-  Run one high-stakes decision through a council of 5 ephemeral advisor lenses
-  that answer in parallel, peer-review each other anonymously, and get
-  synthesised into a single verdict — agreements, clashes, blind spots, a
-  recommendation, and the one thing to do first. Adapted from Karpathy's LLM
-  Council. For genuine decisions with stakes and tradeoffs, not factual lookups
-  or creation tasks.
+  Run one high-stakes decision through 5 advisor lenses that answer in
+  parallel, peer-review anonymously and yield one verdict: agreements,
+  clashes, blind spots, recommendation, first step. For decisions with real
+  tradeoffs, not lookups or creation tasks.
 triggers:
   paths: []
   keywords: ["council", "council this", "run the council", "war room",

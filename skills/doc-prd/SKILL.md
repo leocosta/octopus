@@ -2,10 +2,8 @@
 name: doc-prd
 description: >
   Synthesise the current conversation into a PRD and publish it to the issue
-  tracker without re-interviewing — knowledge is assumed in context from a
-  prior brainstorm or doc-align. Forbids file paths and code in the body
-  (except prototype snippets that encode a decision). Skips to ready-for-
-  agent.
+  tracker, ready-for-agent, without re-interviewing. No file paths or code in
+  the body, except prototype snippets that encode a decision.
 ---
 
 # PRD Synthesis Protocol

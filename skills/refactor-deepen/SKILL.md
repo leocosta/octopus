@@ -1,11 +1,10 @@
 ---
 name: refactor-deepen
 description: >
-  Find deepening opportunities — shallow modules with interfaces as complex as
-  their implementations, micro-modules with no locality, pure functions
-  extracted only for testability. Presents a numbered candidate list
-  (file/problem/solution/benefits) without proposing interfaces, then grills
-  the chosen one via doc-align.
+  Find deepening opportunities: shallow modules, micro-modules without
+  locality, pure functions extracted only for testability. Presents a numbered
+  candidate list without proposing interfaces, then grills the chosen one via
+  doc-align.
 ---
 
 # Refactoring for Module Depth

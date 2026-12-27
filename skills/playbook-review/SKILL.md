@@ -1,12 +1,9 @@
 ---
 name: playbook-review
 description: >
-  Close the consigliere learning loop: walk the queue of heuristics digest-
-  source proposed (playbook-inbox.md) and let the manager promote good ones
-  into the right per-node playbook (contexts/projects/people), edit, or
-  discard; --seed adds a manager-held heuristic directly. Agent proposals need
-  their (src: …) evidence. Writes only inside consigliere.workspace. Manual;
-  consigliere bundle.
+  Walk the queue of heuristics digest-source proposed (playbook-inbox.md) and
+  let the manager promote each into a context, project or people playbook,
+  edit or discard it; --seed adds one directly. Manual; consigliere bundle.
 triggers:
   keywords: ["playbook review", "review heuristics", "promote heuristic", "seed a heuristic", "my playbook", "what patterns did you notice"]
 ---

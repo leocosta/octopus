@@ -2,12 +2,10 @@
 name: audit-style
 model: haiku
 description: >
-  Signal-only review flagging code that violates the team's design rules
-  (exceptions gate, patterns, coding-style, active stack rules), over-
-  engineering (premature abstraction, DRY-before-three) and rigidity (measured
-  co-change) — what a formatter or type-checker can't see. Never blocks; runs
-  on demand via codereview/pr-review/implement. The house-rules complement to
-  native simplify.
+  Signal-only review of code against the team's design rules: exceptions gate,
+  patterns, coding style, over-engineering and rigidity, which a formatter or
+  type-checker can't see. Never blocks; on demand via
+  codereview/pr-review/implement.
 triggers:
   keywords: ["audit style", "style check", "over-engineering", "rule violation", "design quality", "premature abstraction", "rigidity", "extensibility"]
 ---

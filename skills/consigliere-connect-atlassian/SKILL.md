@@ -1,11 +1,9 @@
 ---
 name: consigliere-connect-atlassian
 description: >
-  One-time OAuth 2.1 setup connecting the Atlassian Rovo MCP server to Claude
-  Code so digest-source can read Jira and Confluence (read-only). Registers
-  the endpoint at user scope, writes a read-only allow/deny block to
-  .claude/settings.json, drives browser consent via /mcp, verifies. Edits
-  Claude config, never the workspace. Manual; optional consigliere connector.
+  One-time setup connecting the Atlassian Rovo MCP server to Claude Code,
+  read-only, so digest-source can read Jira and Confluence. Edits Claude
+  config, never the workspace. Manual; optional.
 triggers:
   keywords: ["connect atlassian", "connect jira", "connect confluence", "atlassian mcp", "set up jira for consigliere", "read confluence"]
 ---

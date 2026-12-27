@@ -1,10 +1,9 @@
 ---
 name: context-handoff
 description: >
-  Compact the current conversation into a handoff document another agent can
-  pick up — with a suggested-skills section, saved to the OS tmp dir (not the
-  workspace), referencing existing PRDs/plans/ADRs/issues/commits by path
-  rather than duplicating, with mandatory redaction of secrets and PII.
+  Compact the conversation into a handoff document another agent can pick up,
+  with a suggested-skills section, saved to the OS tmp dir. References
+  existing artifacts by path and redacts secrets and PII.
 ---
 
 # Conversation Handoff

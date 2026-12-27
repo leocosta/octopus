@@ -2,11 +2,9 @@
 name: audit-config
 model: haiku
 description: >
-  Pre-merge audit of the Octopus configuration surface (rules/, skills/,
-  hooks/, commands/, bundles/): model-specific assumptions, stale dates,
-  skills with no triggers, hooks untouched since the last model-family change,
-  commands referencing deprecated paths, instructions written for older models. Severity-tiered report
-  (block/warn/info) like audit-all. Quality bundle.
+  Pre-merge audit of the Octopus configuration (rules, skills, hooks,
+  commands, bundles): model-specific assumptions, stale dates, skills without
+  triggers, deprecated paths. Severity-tiered report like audit-all.
 triggers:
   paths: ["rules/**/*.md", "skills/**/SKILL.md", "hooks/**/*.sh", "commands/**/*.md", "bundles/**/*.yml"]
   keywords: ["audit config", "config audit", "stale rules", "model drift"]

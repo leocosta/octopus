@@ -1,11 +1,9 @@
 ---
 name: context-status
 description: >
-  Read side of the consigliere workspace: answer a manager's natural-language
-  question ('how's payments?', 'what's blocked on checkout-revamp?', 'who owns
-  X?') from the materialized state — grounded, read-only, with source
-  citations and the consigliere lens. Says 'not recorded' rather than
-  inventing; never writes. Manual; consigliere bundle.
+  Answer a manager's question ('how's payments?', 'what's blocked?', 'who owns
+  X?') from the consigliere workspace, with source citations. Says 'not
+  recorded' rather than inventing; never writes. Manual; consigliere bundle.
 triggers:
   keywords: ["context status", "how's", "what's blocked", "status of", "consult my workspace", "what do we know about"]
 ---

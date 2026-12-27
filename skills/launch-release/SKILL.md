@@ -2,11 +2,9 @@
 name: launch-release
 model: sonnet
 description: >
-  Generate a themed release announcement for existing users from one or more
-  refs (tags, ranges, RM IDs). Produces canonical artifacts (landing HTML,
-  plain notes, theme snapshot) and paste-ready channel messages (email, Slack,
-  Discord, in-app banner, status page, X, WhatsApp, slide deck). Preset or on-
-  demand custom themes.
+  Generate a themed release announcement for existing users from tags, ranges
+  or RM IDs: landing HTML, plain notes and paste-ready messages for email,
+  Slack, Discord, in-app banner, status page, X, WhatsApp and slides.
 triggers:
   paths: ["CHANGELOG.md", "docs/releases/**", "releases/**"]
   keywords: ["release", "changelog", "announce", "version"]
