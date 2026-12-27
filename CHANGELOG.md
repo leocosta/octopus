@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.105.0] - 2026-12-27
+
+✨ **`octopus investigate` answers "was this an attack?".** It reads logs exported from Loki, Axiom or Datadog, plus JSON lines, logfmt and access logs from any proxy, CDN or hosting platform. It groups the calls by client and gives one of three verdicts: likely attack, inconclusive or likely legitimate. Each comes with the evidence for and against, in one self-contained HTML report. Counting and verdict use no AI: the assistant sees pseudonyms and masked values, and can only add hypotheses that cite the evidence. The new `attack-diagnosis` skill and slash command ship in the `tech-lead` bundle. (#255)
+
+✨ **The report shows what an attacker did, and what the logs cannot show.** For each reported client it lists what was changed, read or refused, when it got in, and where the account it entered was used next. It looks for attacks spread over a day, sign-ups in bulk, and a limited client that goes on from other addresses. With `--baseline`, it also notices a known account behaving unlike itself. Scans that found nothing are grouped at the end, and every check the logs could not support is named with the missing field. (#261)
+
+✨ **Every commit is checked for secrets, not only the agent's.** A new git `pre-commit` hook runs `detect-secrets` on staged files, whoever makes the commit. A repository with its own `pre-commit` keeps it, and Octopus prints the line to add. `octopus hooks disable detect-secrets` turns off both hooks. (#260)
+
+🐛 **Security checks read the change itself.** `detect-secrets` now looks at what the commit will record, including renamed files and files added by the same command. `audit-security` also selects files by the content of their added lines, and gains a short injection checklist. (#254)
+
+⚡ **Sessions start lighter.** Shorter skill descriptions cut the text loaded in every session from about 7,600 to 6,300 tokens, before the new skill. (#258)
+
+**Upgrade note:** run `octopus update`, then `octopus hooks install` in each repo. From then on, commits made by people are checked for secrets too, so let your team know.
+
 ## [1.104.1] - 2026-12-24
 
 🐛 **The control CLI follows the current models.** `octopus control`, `ask` and the pipeline had model versions written into the code, so agents kept starting on an older Sonnet after newer ones shipped. They now pass tier aliases (`opus`, `sonnet`, `haiku`) straight to `claude --model`, and full model IDs still work when you need to pin one. The default stays on the Sonnet tier. (#253)
