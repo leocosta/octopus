@@ -77,6 +77,9 @@ It prints the verdict, the signals, the accounts to check first and the path of
   each account normally signs in from.
 - **`known-tool`** and **hints** (the pace of an AI agent) support an attack and
   never prove one. Ask whether a security test was scheduled.
+- **`account-change`** — only with `--baseline`: an account used addresses and
+  routes it never used before, as a leaked credential does. Suggest asking the
+  owner before revoking anything.
 - **`check_first`** — a login accepted after a run of failures. Say this first,
   whatever the verdict.
 
@@ -132,13 +135,15 @@ investigate:
   window_minutes: 5
   app_failed_logins: 30   # all clients together; raise it for a busy application
   app_missing_routes: 30
+  account_new_routes: 3   # routes new for an account, with --baseline
   routes:
     "/api/status": 300
 ```
 
-A slow attack stays below them, and so do a single exploit and a leaked
-credential used a few times. No signal never means no attack: for those, point
-to the WAF, the endpoint protection and the cloud audit logs.
+A slow attack stays below them, and so does a single exploit. A leaked
+credential used a few times shows only with a `--baseline` in which the account
+appears. No signal never means no attack: for those, point to the WAF, the
+endpoint protection and the cloud audit logs.
 
 ## Integration with Other Skills
 

@@ -3,7 +3,7 @@ title: attack-diagnosis
 description: Descubra, a partir de logs exportados, se um comportamento foi um ataque. Detecção, evidências e veredito são calculados sem IA, os clientes aparecem sob pseudônimos e o resultado é um único relatório HTML.
 sidebar:
   order: 33
-source_hash: "sha256:0cbdfb06cbe9c85ff6d3c9371070e5ca4ce7bffb42d8aa980b800ec769a68b05"
+source_hash: "sha256:389cd710f66707b2bb17f6b5eaccc781bda7740ae7a4b46c01e4d21db86ba7fa"
 needs_retranslation: false
 ---
 
@@ -43,6 +43,7 @@ Octopus nunca se conecta a elas nem pede suas credenciais.
 | `login-failure-surge` | Muitos endereços falhando no login ao mesmo tempo |
 | `missing-route-surge` | Muitos endereços pedindo rotas que não existem |
 | `known-tool` | O user agent de uma ferramenta de ataque conhecida, como o ARTEX |
+| `account-change` | Com um período normal para comparar: uma conta conhecida usando rotas e endereços que nunca usou |
 
 Os dois sinais `-surge` somam todos os clientes, e é assim que aparece um ataque que
 troca de endereço a cada chamada. O relatório também aponta o ritmo de um agente
@@ -100,6 +101,7 @@ investigate:
   window_minutes: 5
   app_failed_logins: 30     # todos os clientes juntos
   app_missing_routes: 30
+  account_new_routes: 3     # rotas novas para uma conta, com --baseline
   routes:
     "/api/status": 300
 ```
@@ -109,9 +111,10 @@ semana anterior.
 
 ## O que ele não enxerga
 
-Um exploit único, ou uma credencial vazada usada em poucas chamadas, parece
-tráfego normal nos logs da aplicação. Esses casos pedem WAF, proteção de endpoint
-e logs de auditoria da nuvem. A análise também é feita depois do fato: ela não
+Um exploit único parece tráfego normal nos logs da aplicação. Ele pede WAF,
+proteção de endpoint e logs de auditoria da nuvem. Uma credencial vazada usada em
+poucas chamadas só aparece com `--baseline`, quando a conta também está no período
+normal. Nesse caso, o relatório aponta a conta, e quem a usa precisa confirmar. A análise também é feita depois do fato: ela não
 bloqueia nem alerta.
 
 ## Onde ele fica

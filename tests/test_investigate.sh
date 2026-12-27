@@ -137,6 +137,20 @@ check "but one call from it is not an attack"   test "$(verdict)" = "inconclusiv
 run "$LOGS/tool-scan.ndjson"
 check "a scan that names its tool says so"      contains "ARTEX" "$(field 'f["reason"]')"
 
+# --- one account behaving unlike itself ------------------------------------------
+changed() { run "$LOGS/account-$1.ndjson" --baseline "$LOGS/account-normal.ndjson"; contains "|account-change|" "$OUTPUT"; }
+check "a known account with new address and routes is reported"  changed leaked
+check "but that alone is not called an attack"                   test "$(verdict)" = "inconclusive"
+check "a new user agent is mentioned"           contains "user agent" "$(field 'f["evidence"][0]["observations"]')"
+check "only the unusual calls are quoted"       test "$(field '{e["status"] and e["route"] in ("/home","/api/cart","/api/profile") for e in f["evidence"][0]["events"]}')" = "{False}"
+not_changed() { ! changed "$1"; }
+check "an account on a trip is not reported"            not_changed travelling
+check "a new task from the usual address is not"        not_changed new-task
+check "an account without a history is not"             not_changed newcomer
+check "routes many accounts start using are a release"  not_changed release
+run "$LOGS/account-leaked.ndjson"
+check "without a normal period nothing is compared"     lacks "account-change" echo "$OUTPUT"
+
 # --- period, baseline, limits --------------------------------------------------
 run "$LOGS/attack-stuffing.ndjson" --to 2026-01-15T14:00:50Z
 check "--to leaves later events out"            test "$(verdict)" = "inconclusive"

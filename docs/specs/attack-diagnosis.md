@@ -144,11 +144,17 @@ A client is evaluated on each identity it has, in a sliding window.
 | `login-failure-surge` | All clients together: failed logins from 10 or more addresses | 30 in 5 min |
 | `missing-route-surge` | All clients together: distinct routes that do not exist, from 10 or more addresses | 30 in 5 min |
 | `known-tool` | User agent published for an attack tool | 1 call |
+| `account-change` | With a baseline: a known account, routes new for it, from an address new for it | 3 routes |
 
 The two surges leave out clients already reported on their own. They need a second
 observation like any other volume: accounts that never try again from the same
 address, or routes that never worked asked by addresses that load nothing else.
 An outage, a broken release and dead links weaken them.
+
+`account-change` needs 20 calls of the account in the baseline, and new routes
+must be at least half of what it used from the new address. Routes that more than
+three accounts start to use are a release and do not count. It is never an attack
+alone: the verdict stays inconclusive and points to the account's owner.
 
 A known tool counts as an observation, never as volume. Bursts of varying size
 with steady pauses, the pace of an AI agent, are shown as a hint and do not
@@ -287,6 +293,7 @@ Additive. The existing `status-page` modes keep their output.
 ## Changelog
 
 - **2026-12-26** — Initial draft, approved
+- **2026-12-26** — Added `account-change`, for leaked credentials
 - **2026-12-26** — Skill renamed from `log-investigation` to `attack-diagnosis`;
   added the two surges, known tools and the pace of an agent
 - **2026-12-26** — Implemented. The rule for independent observations was made

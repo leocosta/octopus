@@ -40,6 +40,7 @@ and never asks for their credentials.
 | `login-failure-surge` | Many addresses failing to log in at the same time |
 | `missing-route-surge` | Many addresses asking for routes that do not exist |
 | `known-tool` | The user agent of a known attack tool, such as ARTEX |
+| `account-change` | With a normal period to compare: a known account using routes and addresses it never used |
 
 The two surges add up all clients, which is how an attack that changes address on
 every call shows. The report also notes the pace of an AI agent: short bursts with
@@ -96,6 +97,7 @@ investigate:
   window_minutes: 5
   app_failed_logins: 30     # all clients together
   app_missing_routes: 30
+  account_new_routes: 3     # routes new for an account, with --baseline
   routes:
     "/api/status": 300
 ```
@@ -105,9 +107,10 @@ week before.
 
 ## What it cannot see
 
-A single exploit, or a leaked credential used for a few calls, looks like normal
-traffic in application logs. Those need a WAF, endpoint protection and cloud
-audit logs. It also works after the fact: it neither blocks nor alerts.
+A single exploit looks like normal traffic in application logs. It needs a WAF,
+endpoint protection and cloud audit logs. A leaked credential used for a few calls
+shows only with `--baseline`, when the account also appears in the normal period.
+It then points to the account, and its owner has to confirm. The tool also works after the fact: it neither blocks nor alerts.
 
 ## Where it sits
 

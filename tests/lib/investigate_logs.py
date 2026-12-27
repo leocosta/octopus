@@ -280,3 +280,19 @@ with open(os.path.join(OUT, "trick-cut-line.log"), "w") as fh:
                  f'client_ip=192.0.2.{i % 250} userId=made-up-{i} login failed\n')
 write("trick-overlap.ndjson", noise + [dict(r, status_code=200, userId="xfailed", user_agent="failed failed", message=(
     "login xfailed failed failed " + ("rejected" if r["status_code"] == 401 else "ok"))) for r in ATTACKS["brute-force-in"]])
+
+# --- one account behaving unlike itself ----------------------------------------
+def usual(agent=BROWSER):
+    """Accounts that always come from one address and use the same routes."""
+    return [call(p * 7 + i * 40, f"198.51.100.{p + 1}", "GET", ("/home", "/api/cart", "/api/profile")[i % 3], 200,
+                 f"member{p}@example.com", agent=agent) for p in range(12) for i in range(30)]
+
+
+SECRET = ["/api/export", "/api/keys", "/api/customers", "/admin/billing"]
+write("account-normal.ndjson", usual())
+write("account-leaked.ndjson", usual() + [call(400 + i * 50, BAD, "GET", path, 200, "member3@example.com", agent="curl/8.5") for i, path in enumerate(SECRET)])
+write("account-travelling.ndjson", usual() + [call(400 + i * 50, BAD, "GET", path, 200, "member3@example.com") for i, path in enumerate(["/home", "/api/cart", "/api/export"] * 3)])
+write("account-new-task.ndjson", usual() + [call(400 + i * 50, "198.51.100.4", "GET", path, 200, "member3@example.com") for i, path in enumerate(SECRET)])
+write("account-newcomer.ndjson", usual() + [call(400 + i * 50, BAD, "GET", path, 200, "newcomer@example.com") for i, path in enumerate(SECRET)])
+write("account-release.ndjson", usual() + [call(400 + i * 50 + p, f"203.0.113.{p + 20}", "GET", path.replace("api", "v5"), 200, f"member{p}@example.com")
+                                           for p in range(10) for i, path in enumerate(SECRET)])

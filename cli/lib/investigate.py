@@ -21,12 +21,13 @@ import tempfile
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # -I leaves it out
+import investigate_accounts as accounts                           # noqa: E402
 import investigate_events as ev                                   # noqa: E402
 import investigate_wide as wide                                   # noqa: E402
 
 DEFAULTS = {"window_minutes": 5, "repeat": 30, "distinct": 30, "sources_per_account": 10,
             "failures": 5, "baseline_ratio": 10,
-            "app_failed_logins": 30, "app_missing_routes": 30}
+            "app_failed_logins": 30, "app_missing_routes": 30, "account_new_routes": 3}
 MAX_SIGNALS = 40
 MAX_LOOKUPS = 2000           # names tried per quoted text
 CITED = 8                    # events quoted per signal
@@ -43,6 +44,7 @@ LABELS = {
     "success-after-failures": "Login succeeded after a run of failures",
     wide.LOGINS: "Failed logins from many addresses at once",
     wide.ROUTES: "Many addresses asking for routes that do not exist",
+    accounts.NAME: "Known account behaving unlike itself",
     "known-tool": "User agent of a known attack tool",
 }
 
@@ -207,6 +209,8 @@ BEHAVIOUR = {"brute-force", "enumeration", "credential-stuffing", "distributed-b
 
 def where(signal, period=0):
     """SQL condition and values selecting the events of a signal's busiest window."""
+    if "calls" in signal:                         # the signal names its own calls
+        return signal["calls"]
     if signal["kind"] == "app":
         cond, args = wide.calls_of(signal["type"], period)
         return f"{cond} AND ts BETWEEN ? AND ?", [*args, signal["from"], signal["to"]]
@@ -287,6 +291,8 @@ def interpret(db, signal, baseline):
             note("weakens", "Unclear answer", "The text that says which of these logins failed may come from the client.")
             return [], patterns
         return ["a login succeeded right after the failures"], patterns
+    if name == accounts.NAME:
+        return accounts.interpret_change(signal)
     if name == "known-tool":
         note("weakens", "Authorised test", "A test you ordered looks the same, and anyone can claim this user agent.")
         return [f"the user agent names a known attack tool ({wide.tool_named(signal['value'])})"], patterns
@@ -532,7 +538,8 @@ def measured(signal):
     unit = {"brute-force": "calls", "enumeration": "different resources", "credential-stuffing": "accounts",
             "distributed-brute-force": "addresses", "resource-burst": "routes",
             "success-after-failures": "failures, then a login", wide.LOGINS: "failed logins",
-            wide.ROUTES: "routes that do not exist", "known-tool": "calls"}[signal["type"]]
+            wide.ROUTES: "routes that do not exist", "known-tool": "calls",
+            accounts.NAME: "routes new for this account"}[signal["type"]]
     return f"{signal['size']} {unit} in {lasted}" + (f" from {signal['distinct']} addresses" if signal["kind"] == "app" else "")
 
 
@@ -569,6 +576,8 @@ def build(db, args, normaliser, files, limits, routes, baseline):
     wide.set_suspects(db, suspects_in(signals))
     signals += wide.find_surges(db, limits, lambda distinct: Window(limits["window_minutes"] * 60, distinct))
     signals += wide.find_tools(db, collections.Counter)
+    if baseline is not None:
+        signals += accounts.find_changes(db, limits["account_new_routes"], collections.Counter)
     for s in signals:
         s["ratio"] = limits["baseline_ratio"]
         s["seen"], s["patterns"] = interpret(db, s, baseline)
@@ -613,10 +622,10 @@ def build(db, args, normaliser, files, limits, routes, baseline):
                 "observations": s["seen"], "patterns": s["patterns"], "hints": s["hints"], "events": cited})
             if s["type"] == "success-after-failures" and not listed.issuperset(s["logins"]):
                 listed.update(s["logins"])
-                accounts = [names.of("user", r[0]) for r in db.execute(
+                entered = [names.of("user", r[0]) for r in db.execute(
                     f"SELECT DISTINCT user FROM events WHERE id IN ({','.join('?' * min(len(s['logins']), 500))})"
                     " AND user IS NOT NULL", s["logins"][:500])]
-                check_first.append({"evidence": ref, "accounts": accounts or [name], "client": name})
+                check_first.append({"evidence": ref, "accounts": entered or [name], "client": name})
         clients.append({"client": name, "verdict": case["verdict"], "confidence": case["confidence"],
                         "reason": case["reason"], "evidence": refs,
                         "capped": "The client is known only by a user agent or an internal address." if case["capped"] else None})
